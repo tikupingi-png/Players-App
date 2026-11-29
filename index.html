@@ -7333,6 +7333,7 @@ function eraNatRebuild() { const sel = document.getElementById("c-nat"), er = do
 const ACT_EN = 10; // ⚡ energy per year
 const actYear = () => { try { return yearOf(S.age) + (typeof eraOff === "function" ? eraOff() : 0); } catch (e) { return 2026; } };
 function act2() { if (!S.act2 || S.act2.age !== S.age) S.act2 = { age: S.age, n: {}, en: 0, guard: 0, fameY: 0 }; const A = S.act2; A.n = A.n || {}; A.en = A.en || 0; A.guard = A.guard || 0; A.fameY = A.fameY || 0; return A; }
+const actNum = (v, d) => (v == null || isNaN(v) ? d : +v); // numeric stat with a default only when missing (0 is a real value)
 const actEnLeft = () => Math.max(0, ACT_EN - act2().en);
 const actAbroad = () => { try { const k = S.pro && S.club ? leagueKeyOf(S.club) : null; return !!(k && LEAGUES[k] && LEAGUES[k].country !== S.nationality); } catch (e) { return false; } };
 const actWage = () => { try { return S.pro && !S.retired ? wage() : 0; } catch (e) { return 0; } };
@@ -7364,7 +7365,7 @@ function actLock(a) { if (S.age < a.age) return `Available from age ${a.age}`; i
   if (a.pro && (!S.pro || S.retired)) return "Needs to be a pro player"; if (a.id === "brand" && !S.pro && (S.fame || 0) < 10) return "Needs a pro contract or fame 10";
   if (a.id === "mentor" && S.ovr < 60) return "Needs OVR 60"; return null; }
 const actPrice = a => a.earn ? 0 : actCost(a.base, a.pct);
-function actCostTxt(a) { const p = actPrice(a), parts = []; if (a.earn) parts.push(`earns ~${eur(actBrandFee())}`); else if (p) parts.push(eur(p)); if (a.en) parts.push(`⚡${a.en}`); else if (a.id === "holiday") parts.push("⚡+2 back"); return parts.join(" • ") || "free"; }
+function actCostTxt(a) { const p = actPrice(a), parts = []; if (a.earn) parts.push(`earns ~${eur(actBrandFee())}`); else if (p) parts.push(eur(p)); if (a.en) parts.push(`⚡${a.en}`); else if (a.id === "holiday" && act2().en > 0) parts.push(`⚡+${Math.min(2, act2().en)} back`); return parts.join(" • ") || "free"; }
 // ---- effect helpers: apply and describe ----
 function actFx(o) { const out = [], sg = v => (v > 0 ? "+" : "−") + Math.abs(+(+v).toFixed(2));
   const st = (k, lbl) => { if (o[k]) { S[k] = clamp((S[k] || 0) + o[k]); out.push(`${sg(o[k])} ${lbl}`); } };
@@ -7379,7 +7380,7 @@ function actFx(o) { const out = [], sg = v => (v > 0 ? "+" : "−") + Math.abs(+
   if (o.money) { S.money += o.money; out.push(`${o.money > 0 ? "+" : "−"}${eur(Math.abs(o.money))}`); }
   if (o.buff) { S.actBuff = (S.actBuff || []).concat([{ v: o.buff[0], g: o.buff[1], src: o.buff[2] || "" }]); out.push(`${o.buff[0] > 0 ? "+" : "−"}${Math.abs(o.buff[0])}% match success for ${o.buff[1]} games`); }
   return out.join(", "); }
-const actGuardMul = () => Math.max(0.4, 1 - act2().guard * 0.3) * (1 + Math.max(0, 70 - (S.health || 70)) / 50); // recovery work lowers, poor health raises injury risk
+const actGuardMul = () => Math.max(0.4, 1 - act2().guard * 0.3) * (1 + Math.max(0, 70 - actNum(S.health, 70)) / 50); // recovery work lowers, poor health raises injury risk
 function actInjure(g, what) { const n = Math.max(1, g); S.injury = { games: Math.max(n, (S.injury && S.injury.games) || 0), what, age: S.age }; return `🤕 Injured: ${what}, out for ${n} game${n > 1 ? "s" : ""}`; }
 function actHeal(n) { if (!S.injury || !S.injury.games) return ""; S.injury.games -= n; if (S.injury.games <= 0) { S.injury = null; return "🩹 injury healed"; } return `🩹 injury ${n} game${n > 1 ? "s" : ""} shorter`; }
 const rr = () => Math.random();
@@ -7406,14 +7407,14 @@ const ACT2_RUN = {
     if (actYear() >= 2008 && S.pro && rr() < 0.15) parts.push("your stream goes viral: " + actFx({ fame: 1 })); return ["Just one more game…", parts]; },
   language() { const parts = [actFx({ smarts: 2, agRep: 1 })]; let n = 0; const myK = S.club ? leagueKeyOf(S.club) : null; S.interest = S.interest || {};
     try { allClubs().filter(t => LEAGUES[t.league].country !== S.nationality && t.league !== myK && !transferBan(t.name)).sort((a, b) => (S.interest[b.name] || 0) - (S.interest[a.name] || 0)).slice(0, 8)
-      .forEach(t => { S.interest[t.name] = clamp((S.interest[t.name] || 20) + 6); S.interest[t.name + "_d"] = (S.interest[t.name + "_d"] || 0) + 6; n++; }); } catch (e) {}
+      .forEach(t => { S.interest[t.name] = clamp(actNum(S.interest[t.name], 20) + 6); S.interest[t.name + "_d"] = (S.interest[t.name + "_d"] || 0) + 6; n++; }); } catch (e) {}
     if (n) parts.push(`+6 interest from ${n} clubs abroad`);
     if (actAbroad()) parts.push("settling in abroad: " + actFx({ happiness: 4, trust: 3 })); else parts.push(actFx({ happiness: -1 })); return ["Hard work, but doors open.", parts]; },
   meditation() { const half = rr() < 0.25; return [half ? "You couldn't switch off today." : "Calm. Focused.", [actFx(half ? { happiness: 1, form: 1 } : { happiness: 3, form: 3, buff: [1.5, 4, "calm"] })]]; },
   golf() { const parts = [actFx({ happiness: 5, health: 2, form: -1 })]; if (S.agent) parts.push(actFx({ agTrust: 3 }) + ` (a round with ${S.agent.name})`);
-    else { const f = (S.people || []).find(p => p.cat === "friends" || p.cat === "club"); if (f) { f.closeness = clamp((f.closeness || 50) + 4); parts.push(`+4 closeness with ${f.name}`); } }
+    else { const f = (S.people || []).find(p => p.cat === "friends" || p.cat === "club"); if (f) { f.closeness = clamp(actNum(f.closeness, 50) + 4); parts.push(`+4 closeness with ${f.name}`); } }
     if (rr() < 0.1 * actGuardMul()) parts.push(actInjure(1, "tweaked back")); return ["Fore!", parts]; },
-  holiday() { const A = act2(); A.en = Math.max(0, A.en - 2); const p = actPartner(), parts = [actFx({ happiness: 10, health: 6, form: -5, buff: [-2, 4, "rusty"] }), "+2 ⚡ energy back"];
+  holiday() { const A = act2(), back = Math.min(2, Math.max(0, A.en)); A.en -= back; const p = actPartner(), parts = [actFx({ happiness: 10, health: 6, form: -5, buff: [-2, 4, "rusty"] }), back ? `+${back} ⚡ energy back` : "no energy to refund (none spent yet)"];
     if (p) { p.closeness = clamp(p.closeness + 8); parts.push(`+8 closeness with ${p.name}`); } if (S.injury) { S.injury = null; parts.push("🩹 injury healed"); }
     if ((S.fame || 0) >= 20 && rr() < 0.15) parts.push("⚠️ paparazzi shots on a yacht during pre-season: " + actFx({ trust: -3 })); return ["Switched off completely.", parts]; }
 };
@@ -7446,7 +7447,7 @@ const _selectChanceA2 = selectChance;
 selectChance = function () { const c = _selectChanceA2(); if (typeof MM_FORCE !== "undefined" && MM_FORCE) return c; if ((S.injury && S.injury.games > 0) || S.actDrop > 0) return 0; return c; };
 const _chanceA2 = chance;
 chance = function (base, node) { const c = _chanceA2(base, node); if (base >= 100) return c; let add = (S.actBuff || []).reduce((s, b) => s + b.v, 0);
-  add = Math.max(-6, Math.min(6, add)); if ((S.health || 70) < 55) add -= Math.min(4, (55 - S.health) * 0.1); return add ? Math.max(0.05, Math.min(0.97, c + add / 100)) : c; };
+  add = Math.max(-6, Math.min(6, add)); { const h = actNum(S.health, 70); if (h < 55) add -= Math.min(4, (55 - h) * 0.1); } return add ? Math.max(0.05, Math.min(0.97, c + add / 100)) : c; };
 const _playGameA2 = playGame;
 playGame = async function (g, sim) { const inj = S.injury && S.injury.games > 0, drop = S.actDrop > 0; await _playGameA2(g, sim);
   try { if (inj && S.injury) { S.injury.games--; if (S.injury.games <= 0) { S.injury = null; addEvent("🩹 Fit again", "You're back in contention for selection."); } }
