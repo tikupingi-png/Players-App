@@ -8043,6 +8043,7 @@ if (typeof lyMore === "function") { const _lyMoreHF = lyMore; lyMore = function 
 // The last-seen version lives in its own localStorage key, never inside the career saves. A fresh install (no saves) just stores the
 // newest version and is never shown it. Players with saves see it once, after boot has settled (no modal, overlay, video or busy action).
 const WHATS_NEW = [
+  { v: "2026.11.30", date: "29 Nov 2026", items: ["🏟️ <b>Club life</b>: a dressing room of teammates who become friends or rivals, a race for the vice-captaincy and the captain's armband, managers who get sacked (and new ones to impress), and fans who sing your name when you become their favourite. Find it on the Career tab."] },
   { v: "2026.11.29d", date: "29 Nov 2026", items: [
     "⚙️ <b>Settings</b> in More: bigger text, career animations on or off, reduced motion, and a <i>Back up now</i> button. Your settings travel with an all-careers backup."
   ] },
@@ -8122,10 +8123,192 @@ if (typeof window.weaponAwakening === "function") { const _waSET = window.weapon
 .set-seg{display:flex;gap:6px}.set-seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border,#2a3342);background:var(--surface,#151b26);color:var(--text);font-weight:700;font-size:13px;padding:4px}
 .set-seg button.on{background:var(--accent,#00e676);color:#000;border-color:transparent}.act-btn.set-sub{background:var(--surface,#151b26);color:var(--text);border:1px solid var(--border,#2a3342);margin-top:8px}
 #set-wrap{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}`; document.head.appendChild(s); })();
+// ===== P4clublife (BUM-28): deeper club life – dressing room, captaincy race, manager changes, fan favourite =====
+// One self-contained layer on top of the game: no formula in game.js / features.js / p4_match.js is edited. Every effect is a small,
+// clamped modifier added to the result of an existing function. Pro clubs only (youth football keeps the old one-off captaincy).
+// State: S.cl = { v, lead (leadership 0–100), cur, clubs: { [club]: rec } }, created lazily the first time a club is seen (old saves,
+// heirs: S is rebuilt from fresh() so club life starts empty). Season rows get row.cl = { role, fan, mgr }.
+// Wrapped at load time (always the current global, so it sits outside p4_balance when that loads first):
+//   signPro, captainCheck (pro: replaced by the race), selectChance, MOMENTS_HOOK, playGame, finishSeason (outside, idempotent),
+//   marketValue (only the player's own value), makeOffer, baseInterest, legacyScore, stAwardsList, renderCareer
+const CL = { friend: 40, rival: -40, rFriend: 0.05, rRival: -0.06, rMates: 0.15, rCap: 0.1, rMax: 0.25, rMin: -0.2, selMax: 0.1,
+  valCap: 1.08, wageCap: 1.05, renewWage: 0.04, renewLoyalty: 0.5, interestMax: 4, happyMax: 4, chant: 70, legFav: 15, badAvg: 5.9, evP: 0.05, legCap: 3, legCapMax: 30 };
+const CL_STYLES = { youth: ["🌱", "Youth-trusting", "Gives young players minutes"], prag: ["📐", "Pragmatic", "Picks whoever is in form"], star: ["⭐", "Star system", "Builds the team around the best players"], rot: ["🔄", "Rotation", "Rotates the squad – nobody is safe"] };
+const CL_SK = Object.keys(CL_STYLES);
+const CL_RATE = { n: 0, sum: 0 }; let CL_G = null; const CL_ERR = [];
+const clNum = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
+function clOn() { return !window.CL_OFF && typeof S !== "undefined" && S.started && S.pro && !!S.club && !S.retired && !S.dead; }
+function clState() { if (!S.cl || typeof S.cl !== "object" || Array.isArray(S.cl)) S.cl = { v: 1, lead: null, cur: null, clubs: {} };
+  if (!S.cl.clubs || typeof S.cl.clubs !== "object") S.cl.clubs = {};
+  if (!(typeof S.cl.lead === "number" && isFinite(S.cl.lead))) S.cl.lead = clamp(Math.round(15 + Math.max(0, clNum(S.age) - 16) * 1.5 + Object.keys(S.captainClubs || {}).length * 8), 5, 60);
+  return S.cl; }
+function clTrailing(club) { let n = 0; const L = Array.isArray(S.seasons) ? S.seasons : []; for (let i = L.length - 1; i >= 0; i--) { const r = L[i]; if (!r || r.club !== club) break; if (!r.half) n++; } return n; }
+function clCountry(club) { const t = typeof teamObj === "function" ? teamObj(club) : null, L = t && LEAGUES[t.league]; return (L && L.country) || S.nationality; }
+function clMates(club, r) {
+  const pool = S.squad && S.squad.club === club && Array.isArray(S.squad.list) ? S.squad.list.filter(p => p && !p.me && p.name) : [];
+  const sh = pool.map(p => [r(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]), n = 3 + Math.floor(r() * 3), out = [];
+  for (let i = 0; i < n; i++) { const p = sh[i] || { id: "g" + i, name: genName(clCountry(club), r), pos: "" }; out.push({ id: String(p.id || "g" + i), name: p.name, pos: p.pos || "", rel: Math.round(r() * 50 - 15) }); }
+  return out; }
+function clMake(club, stint, legacy) {
+  const r = rng(`cl|${S.id}|${club}|${stint}`), mates = clMates(club, r), style = CL_SK[Math.floor(r() * CL_SK.length)];
+  const m = S.club === club && S.clubInfo && S.clubInfo.manager && S.clubInfo.manager.name ? S.clubInfo.manager.name : genName(clCountry(club), r);
+  const seasons = legacy ? clTrailing(club) : 0, role = legacy && S.captain ? "C" : "", fan = legacy ? clamp(35 + Math.min(seasons, 5) * 5 + (role ? 10 : 0)) : 35;
+  return { club, stint, mates, mgr: { name: m, style, rel: 0, since: S.age, n: 1 }, fan, fanPeak: fan, seasons, capS: 0, capAges: [], vcAges: [], role, favAge: null, chant: null, imp: null, ev: {}, sackY: null, chantAt: -9 }; }
+function clRec(club) { club = club || S.club; if (!club) return null; const st = clState(); let r = st.clubs[club];
+  if (!r || typeof r !== "object") { r = st.clubs[club] = clMake(club, 1, true); if (!st.cur) st.cur = club; }
+  if (!Array.isArray(r.mates)) r.mates = []; if (!r.mgr) r.mgr = { name: "Manager", style: "prag", rel: 0, n: 1 }; if (!CL_STYLES[r.mgr.style]) r.mgr.style = "prag";
+  r.fan = clamp(clNum(r.fan, 35)); r.mgr.rel = clamp(clNum(r.mgr.rel), -100, 100); r.mates.forEach(m => m.rel = clamp(clNum(m.rel), -100, 100));
+  return r; }
+function clNewStint(club) { const st = clState(), old = st.clubs[club], prev = st.cur;
+  if (prev && prev !== club && st.clubs[prev]) { const P = st.clubs[prev]; P.role = ""; const a = teamObj(prev), b = teamObj(club);
+    if (a && b && a.league === b.league) { P.fan = clamp(clNum(P.fan) - 25); addEvent("😡 Fans feel betrayed", `${prev} supporters aren't happy that you joined their league rivals ${club}.`); } }
+  const rec = clMake(club, old ? clNum(old.stint, 1) + 1 : 1, false);
+  if (old) Object.assign(rec, { fan: Math.round(clNum(old.fan, 35) * 0.7 + 15), fanPeak: clNum(old.fanPeak, 35), capS: clNum(old.capS), capAges: old.capAges || [], vcAges: old.vcAges || [], favAge: old.favAge || null, chant: old.chant || null });
+  st.clubs[club] = rec; st.cur = club; return rec; }
+const clFriends = r => r.mates.filter(m => m.rel >= CL.friend).length, clRivals = r => r.mates.filter(m => m.rel <= CL.rival).length;
+const clRelIc = v => v >= CL.friend ? "😊" : v <= CL.rival ? "😠" : "🙂";
+const clRelTxt = v => v >= CL.friend ? "friend" : v <= CL.rival ? "rival" : v >= 15 ? "on good terms" : v <= -15 ? "frosty" : "neutral";
+const clRoleTxt = r => r.role === "C" ? "🅲 Captain" : r.role === "VC" ? "🅥 Vice-captain" : "No armband";
+// ---------- effect sizes ----------
+function clRateMod() { if (!clOn()) return 0; const r = clRec(); if (!r) return 0;
+  const m = clamp(clFriends(r) * CL.rFriend, 0, CL.rMates) + clamp(clRivals(r) * CL.rRival, -CL.rMates, 0) + (r.role === "C" ? CL.rCap : 0);
+  return +clamp(m, CL.rMin, CL.rMax).toFixed(3); }
+function clStyleMod(r) { const s = r.mgr.style;
+  if (s === "youth") return S.age <= 21 ? 0.06 : S.age >= 30 ? -0.04 : 0;
+  if (s === "prag") return clamp((clNum(S.form, 50) - 50) / 500, -0.05, 0.05);
+  if (s === "star") return S.ovr >= teamStr(S.club) - 4 ? 0.05 : -0.04;
+  return -0.05; }
+function clSelMod() { if (!clOn()) return 0; const r = clRec(); if (!r) return 0;
+  const imp = r.imp && r.imp.y === S.age ? clNum(r.imp.v) : 0;
+  return +clamp(clStyleMod(r) + clamp(r.mgr.rel / 2000, -0.05, 0.05) + imp, -CL.selMax, CL.selMax).toFixed(3); }
+function clValueMult() { if (!clOn()) return 1; const r = clRec(); return r && r.role === "C" ? CL.valCap : 1; }
+function clInterestBonus() { if (!clOn()) return 0; const r = clRec(); if (!r) return 0; return Math.round(clamp(clamp((r.fan - 50) / 12, 0, CL.interestMax) + (r.role === "C" ? 1 : 0), 0, CL.interestMax)); }
+function clLegacyBonus(st) { const c = st && st.cl && st.cl.clubs; if (!c || typeof c !== "object") return 0; let fav = 0, cap = 0;
+  Object.values(c).forEach(r => { if (!r) return; if (clNum(r.fanPeak) >= CL.chant) fav += CL.legFav; cap += clNum(r.capS); }); return fav + Math.min(CL.legCapMax, cap * CL.legCap); }
+// ---------- fans ----------
+const CL_CHANTS = [N => `${N}, ${N}, ${N}! One of our own!`, (N, c) => `Oh ${N}, wherever you may be, you are the pride of ${c}!`, N => `Olé, olé, olé, olé – ${N}! ${N}!`, N => `We've got ${N}, the best in the land!`, (N, c) => `Sing it loud, sing it proud: ${N} is ${c} through and through!`];
+function clChant(club) { const N = S.surname || String(S.name || "").split(" ").pop(), r = rng(`clchant|${S.id}|${club}`); return CL_CHANTS[Math.floor(r() * CL_CHANTS.length)](N, club); }
+function clFan(r, d) { r.fan = clamp(Math.round(r.fan + d)); r.fanPeak = Math.max(clNum(r.fanPeak), r.fan);
+  if (r.fan >= CL.chant && !r.chant) { r.chant = clChant(r.club); r.favAge = S.age; addEvent("📣 Fan favourite", `The ${r.club} fans have a song for you: “${r.chant}”`); S.news.unshift(`${S.name} is now a fan favourite at ${r.club}.`); toast(`📣 Fan favourite at ${r.club}!`); } }
+// ---------- dressing room events ----------
+const CL_EVENTS = [
+  { id: "help", t: "🤝 A teammate is struggling", x: m => `${m} has lost his place and looks low in training.`, o: [["Help him with extra sessions", { rel: 15, happy: 1, form: -1 }], ["Focus on your own game", { rel: -6, form: 2 }]] },
+  { id: "night", t: "🍻 Night out", x: m => `${m} is organising a night out with the lads.`, o: [["Go along", { rel: 12, happy: 3, form: -2 }], ["Stay in and rest", { rel: -5, form: 1 }]] },
+  { id: "clash", t: "😤 Clash in training", x: m => `${m} flies into a late tackle on you in training.`, o: [["Square up to him", { rel: -18, lead: 2, happy: -1 }], ["Shake hands and move on", { rel: 6, lead: 1 }]], low: true },
+  { id: "fk", t: "🎯 Free-kick dispute", x: m => `Free kick on the edge of the box. ${m} wants it – so do you.`, o: [["Take the ball off him", { rel: -14, fan: 2, form: 2 }], ["Let him take it", { rel: 8, lead: 1 }]], low: true },
+  { id: "bday", t: "🎂 Birthday in the dressing room", x: m => `It's ${m}'s birthday today.`, o: [["Organise a cake", { rel: 8, happy: 1 }], ["Just say happy birthday", { rel: 2 }]] }];
+function clApply(r, mate, fx) { const before = mate ? mate.rel : 0;
+  if (mate && fx.rel) mate.rel = clamp(mate.rel + fx.rel, -100, 100);
+  if (fx.happy) S.happiness = clamp(S.happiness + fx.happy); if (fx.form) S.form = clamp(S.form + fx.form);
+  if (fx.lead) S.cl.lead = clamp(S.cl.lead + fx.lead); if (fx.fan) clFan(r, fx.fan); if (fx.mgr) r.mgr.rel = clamp(r.mgr.rel + fx.mgr, -100, 100);
+  if (mate) { if (before < CL.friend && mate.rel >= CL.friend) toast(`😊 ${mate.name} is now your friend`); else if (before > CL.rival && mate.rel <= CL.rival) toast(`😠 ${mate.name} is now a rival`); } }
+async function clDressEvent(r, key, pick) { if (!r.mates.length) return; const rr = rng(`clev|${S.id}|${key}`);
+  const e = pick ? CL_EVENTS.find(x => x.id === pick) : CL_EVENTS[Math.floor(rr() * CL_EVENTS.length)];
+  const mate = e.low && rr() < 0.6 ? r.mates.slice().sort((a, b) => a.rel - b.rel)[0] : r.mates[Math.floor(rr() * r.mates.length)];
+  await showDecision(e.t, e.x(mate.name), e.o.map(([label, fx]) => ({ label, effect: () => { clApply(r, mate, fx); addEvent(e.t, `${label}. ${mate.name}: ${clRelIc(mate.rel)} ${clRelTxt(mate.rel)}.`); } })));
+  return e.id; }
+// ---------- managers ----------
+async function clImpress(r, y) { const m = r.mgr, rr = rng(`climp|${S.id}|${r.club}|${m.n}`);
+  await showDecision("👔 A chance to impress", `New manager ${m.name} (${CL_STYLES[m.style][0]} ${CL_STYLES[m.style][1]}) is watching training closely this week.`, [
+    { label: "💪 Train extra", effect: () => { r.imp = { y, v: 0.06 }; clApply(r, null, { mgr: 15, form: 3 }); addEvent("💪 Extra training", `${m.name} noticed. More chances to play this season.`); } },
+    { label: "🗣️ Speak up in the team meeting", effect: () => { const ok = rr() < 0.35 + S.cl.lead / 200; r.imp = { y, v: ok ? 0.08 : -0.05 };
+      clApply(r, null, ok ? { mgr: 20, lead: 3 } : { mgr: -15, lead: 1 }); addEvent("🗣️ You spoke up", ok ? `${m.name} liked what he heard. You're in his plans.` : `${m.name} didn't appreciate it. You'll have to earn your place.`); } },
+    { label: "🤐 Stay quiet", effect: () => { r.imp = { y, v: 0 }; clApply(r, null, { mgr: 3 }); addEvent("🤐 Head down", `You kept quiet and let ${m.name} settle in.`); } }]);
+  m.pending = false; }
+async function clSack(r, sea, when, pos, silent) { const old = r.mgr, rr = rng(`clmgr|${S.id}|${r.club}|${r.stint}|${clNum(old.n, 1) + 1}`);
+  const style = CL_SK.filter(k => k !== old.style)[Math.floor(rr() * (CL_SK.length - 1))], name = genName(clCountry(r.club), rr), St = CL_STYLES[style];
+  r.mgr = { name, style, rel: 0, since: S.age, n: clNum(old.n, 1) + 1, pending: true }; r.sackY = sea.year;
+  if (S.clubInfo) { S.clubInfo.manager = Object.assign({}, S.clubInfo.manager || {}, { name, age: 38 + Math.floor(rr() * 20), style: `${St[0]} ${St[1]}: ${St[2]}` }); S.clubInfo.trust = Math.round((clNum(S.clubInfo.trust, 50) + 50) / 2); }
+  const coach = (S.people || []).find(p => p.role === "Coach" && p.cat === "club"); if (coach) { coach.name = name; coach.closeness = 50; }
+  const why = when === "mid" ? `a poor run (${ordinal(pos)} in the table)` : `a disappointing season (${ordinal(pos)})`;
+  addEvent("🪑 Manager sacked", `${old.name} has been sacked after ${why}. ${name} takes over – ${St[0]} ${St[1]}: ${St[2].toLowerCase()}.`); S.news.unshift(`${r.club} sack ${old.name}; ${name} is the new manager.`);
+  if (!silent) await showDecision("🪑 Manager sacked", `${old.name} has been sacked after ${why}. ${name} is the new manager. ${St[0]} ${St[1]}: ${St[2]}.`, [{ label: "Meet the new boss" }]);
+  await clImpress(r, when === "mid" ? S.age : S.age + 1); }
+async function clSackCheck(r, sea, when, silent) { if (!sea || !sea.pro || r.sackY === sea.year) return false;
+  const pos = tablePos(sea), L = LEAGUES[sea.league]; if (!pos || !L) return false;
+  const rank = L.teams.slice().sort((a, b) => b.str - a.str).findIndex(t => t.name === sea.club) + 1, under = pos - rank;
+  const p = clamp((under - 3) * 0.06, 0, 0.4) + (when === "mid" ? 0.03 : 0.02), u = rng(`clsack|${S.id}|${sea.club}|${sea.year}|${when}`)();
+  if (u < p || window.CL_FORCE_SACK) { await clSack(r, sea, when, pos, silent); return true; } return false; }
+// ---------- after each club match ----------
+async function clAfterMatch(g, sim) { const r = clRec(), res = g.res; if (!r || !res) return;
+  const big = !!(g.isKey || (g.comp === "cup" && g.round === "Final") || (g.comp === "euro" && g.round && g.round !== "League phase"));
+  if (res.played) { const rt = clNum(res.rating); clFan(r, (res.goals > 0 ? 1 : 0) + (rt >= 8.5 ? 1 : 0) + (big && res.out === "W" ? 1 : 0) - (rt && rt < 5.5 ? 1 : 0));
+    if (r.chant && r.fan >= CL.chant && ((res.goals > 0 && res.out === "W") || rt >= 8.5 || (big && res.out === "W")) && clNum(S.stats.apps) - clNum(r.chantAt, -9) >= 3) { r.chantAt = clNum(S.stats.apps); toast(`🎶 “${r.chant}”`); } }
+  const sea = S.season; if (!sea || sea.done || !sea.pro || sea.club !== r.club) return;
+  const lg = sea.games.filter(x => x.comp === "league" && !x.cancelled);
+  if (!sea.clMid && g.comp === "league" && g.md >= Math.ceil(lg.length / 2)) { sea.clMid = true; if (await clSackCheck(r, sea, "mid", false)) return; }
+  if (r.mgr.pending) { await clImpress(r, S.age); return; }
+  const key = `${sea.year}|${g.comp}|${g.day}|${g.md || g.round || ""}`, n = clNum(r.ev[sea.year]);
+  if (n < 2 && rng(`clevp|${S.id}|${key}`)() < CL.evP) { r.ev[sea.year] = n + 1; await clDressEvent(r, key); } }
+// ---------- end of season ----------
+async function clSeasonEnd(sea, silent) { if (!sea || !sea.pro || sea.club !== S.club || !clOn()) return; const r = clRec(); if (!r) return;
+  const row = (S.seasons || []).slice().reverse().find(x => x && x.club === sea.club && x.age === sea.age && !x.half), apps = row ? clNum(row.apps) : 0, avg = row ? clNum(row.avg) : 0;
+  const bad = apps >= 10 && avg < CL.badAvg, st = S.cl; r.seasons = clNum(r.seasons) + 1;
+  if (r.role === "C") { r.capS = clNum(r.capS) + 1; r.capAges.push(sea.age); } else if (r.role === "VC") r.vcAges.push(sea.age);
+  if (row) row.cl = { role: r.role || "", fan: r.fan, mgr: r.mgr.name };
+  st.lead = clamp(st.lead + (S.age >= 22 && S.age <= 32 ? 2 : 1) + (r.role === "C" ? 2 : 0));
+  r.fan = Math.round(50 + (r.fan - 50) * 0.8); const fr = clFriends(r), rv = clRivals(r); S.happiness = clamp(S.happiness + clamp(fr * 2 - rv * 2, -CL.happyMax, CL.happyMax));
+  clFan(r, (r.seasons >= 3 ? 4 : 3) + (r.role === "C" ? 3 : 0) + 4 * ((row && row.trophies) || []).length - (bad ? 6 : 0) - (S.transferRequest ? 8 : 0));
+  // captaincy race
+  const score = Math.min(r.seasons, 6) * 8 + st.lead * 0.5 + (apps >= 5 ? (avg - 6.2) * 30 : -10) + (S.age >= 23 ? 8 : 0) + fr * 3 - rv * 5;
+  r.capScore = Math.round(score); const feud = r.mates.some(m => m.rel <= -70), u = rng(`clcap|${S.id}|${r.club}|${sea.year}`)();
+  let msg = null;
+  if (r.role === "C" && (bad || (feud && u < 0.5))) { r.role = ""; S.captain = false; clFan(r, -5); msg = ["🅲 Armband lost", bad ? `After a poor season (avg ${avg.toFixed(2)}), ${r.mgr.name} hands the armband to someone else.` : `Your feud in the dressing room has split the squad. ${r.mgr.name} takes the armband off you.`]; }
+  else if (r.role === "VC" && bad) { r.role = ""; msg = ["🅥 Vice-captaincy lost", "A poor season costs you the vice-captaincy."]; }
+  else if (r.role === "VC" && score >= 62 && r.seasons >= 2) { r.role = "C"; S.captain = true; S.captainClubs = S.captainClubs || {}; S.captainClubs[r.club] = S.age; milestone("captain", "Named club captain."); S.happiness = clamp(S.happiness + 5); clFan(r, 4);
+    msg = ["🅲 Club captain!", `${r.mgr.name} hands you the armband. You are the new captain of ${r.club}.`]; S.news.unshift(`${S.name} is named captain of ${r.club}.`); }
+  else if (!r.role && score >= 45 && !bad) { r.role = "VC"; msg = ["🅥 Vice-captain", `The dressing room respects you. You are the new vice-captain of ${r.club}.`]; }
+  if (msg) { addEvent(msg[0], msg[1]); if (!silent) await showDecision(msg[0], msg[1], [{ label: "OK" }]); }
+  await clSackCheck(r, sea, "end", silent); }
+// ---------- wraps ----------
+const _signProCL = signPro; signPro = function (team) { const r = _signProCL.apply(this, arguments); try { if (!window.CL_OFF && S.pro && S.club) clNewStint(S.club); } catch (e) { CL_ERR.push(String(e)); } return r; };
+const _captainCheckCL = captainCheck; captainCheck = async function () { if (S.pro && !window.CL_OFF) return; return _captainCheckCL.apply(this, arguments); };
+const _selectChanceCL = selectChance;
+selectChance = function () { const c = _selectChanceCL.apply(this, arguments);
+  try { if (!(c > 0) || (typeof MM_FORCE !== "undefined" && MM_FORCE) || !clOn() || (CL_G && (CL_G.intl || CL_G.comp === "intl"))) return c;
+    const r = clRec(); if (c > 1) return r && r.mgr.style === "rot" ? 0.95 : c; return clamp(c + clSelMod(), 0.05, Math.max(0.97, c)); } catch (e) { CL_ERR.push(String(e)); return c; } };
+if (typeof MOMENTS_HOOK === "function") { const _momentsCL = MOMENTS_HOOK;
+  MOMENTS_HOOK = async function (ctx) { const mm = await _momentsCL.apply(this, arguments);
+    try { if (mm && !(ctx && ctx.intl) && clOn()) { const d = clRateMod(); if (d) { mm.rating = clNum(mm.rating) + d; CL_RATE.n++; CL_RATE.sum += d; } } } catch (e) { CL_ERR.push(String(e)); } return mm; }; }
+const _playGameCL = playGame;
+playGame = async function (g, sim) { const club = S.club, on = clOn(); CL_G = g; let out; try { out = await _playGameCL.apply(this, arguments); } finally { CL_G = null; }
+  try { if (on && clOn() && S.club === club && g && g.res && !g.intl) await clAfterMatch(g, sim); } catch (e) { CL_ERR.push(String(e)); } return out; };
+const _finishSeasonCL = finishSeason;
+finishSeason = async function (silent) { const sea = S.season; const out = await _finishSeasonCL.apply(this, arguments);
+  try { if (sea && sea.done && !sea.clDone) { sea.clDone = true; await clSeasonEnd(sea, silent); } } catch (e) { CL_ERR.push(String(e)); } return out; };
+if (typeof marketValue === "function") { const _mvCL = marketValue;
+  marketValue = function (ovr, age, pot) { const v = _mvCL.apply(this, arguments); try { if (arguments.length >= 3 && ovr === S.ovr && age === S.age && pot === S.potential) { const k = clValueMult(); if (k !== 1) return Math.round(v * k / 1e5) * 1e5; } } catch (e) {} return v; }; }
+if (typeof makeOffer === "function") { const _makeOfferCL = makeOffer;
+  makeOffer = function (team, o) { const off = _makeOfferCL.apply(this, arguments);
+    try { if (off && clOn()) { const r = clRec(); if (r.role === "C" && off.wage) off.wage = Math.round(off.wage * CL.wageCap / 100) * 100;
+      if (off.kind === "renewal" && off.club === S.club) { const k = r.fan / 100; off.wage = Math.round(off.wage * (1 + CL.renewWage * k) / 100) * 100; off.loyalty = Math.round(clNum(off.loyalty) * (1 + CL.renewLoyalty * k) / 1000) * 1000; off.clFan = r.fan; } } } catch (e) { CL_ERR.push(String(e)); } return off; }; }
+if (typeof baseInterest === "function") { const _biCL = baseInterest; baseInterest = function (t) { const v = _biCL.apply(this, arguments); try { const b = clInterestBonus(); if (b) return clamp(v + b, 0, 95); } catch (e) {} return v; }; }
+if (typeof legacyScore === "function") { const _lsCL = legacyScore; legacyScore = function (st) { const v = _lsCL.apply(this, arguments); if (window.CL_OFF) return v; try { return Math.round(v + clLegacyBonus(st || S)); } catch (e) { return v; } }; }
+if (typeof stAwardsList === "function") { const _alCL = stAwardsList;
+  stAwardsList = function (st) { const L = _alCL.apply(this, arguments); try { const c = st && st.cl && st.cl.clubs; if (c && typeof c === "object") Object.values(c).forEach(r => { if (!r || !r.club) return;
+      const ca = Array.isArray(r.capAges) ? r.capAges.filter(x => typeof x === "number") : [];
+      if (ca.length) L.push({ name: `🅲 Captain of ${r.club}, ${ca.length} season${ca.length > 1 ? "s" : ""}`, ages: [ca[0]] });
+      if (clNum(r.fanPeak) >= CL.chant) L.push({ name: `📣 Fan favourite at ${r.club}`, ages: [typeof r.favAge === "number" ? r.favAge : null] }); }); } catch (e) {} return L; }; }
+// ---------- UI ----------
+function clCardHtml() { const r = clRec(), m = r.mgr, St = CL_STYLES[m.style];
+  return card("🏟️ Club life", `<p>${clRoleTxt(r)} • Leadership <b>${Math.round(S.cl.lead)}</b></p><div class="lbl" style="margin-top:6px">📣 Fans ${r.fan}/100${r.fan >= CL.chant ? " • fan favourite" : ""}</div><div class="bar"><div style="width:${r.fan}%"></div></div>${r.chant ? `<p class="cl-sub">🎶 “${esc(r.chant)}”</p>` : ""}<p style="margin-top:6px">👔 ${esc(m.name)}: ${St[0]} ${St[1]} • ${clRelTxt(m.rel)}</p><p>👥 ${clFriends(r)} 😊 friends • ${clRivals(r)} 😠 rivals</p><button class="act-btn" id="cl-dr-btn" style="margin-top:8px" onclick="renderDressingRoom()">👥 Dressing room</button>`); }
+function renderDressingRoom() { if (!clOn()) return; const r = clRec(), c = setOv("Dressing room"); backHandler = () => openScreen("career"); const m = r.mgr, St = CL_STYLES[m.style];
+  const row = x => `<div class="hl cl-row"><span>${clRelIc(x.rel)} <b>${esc(x.name)}</b>${x.pos ? ` <span class="cl-sub">${esc(x.pos)}</span>` : ""}</span><span class="cl-sub">${clRelTxt(x.rel)} (${x.rel > 0 ? "+" : ""}${x.rel})</span></div><div class="bar" style="margin:2px 0 6px"><div style="width:${(x.rel + 100) / 2}%;background:${x.rel >= CL.friend ? "var(--accent2)" : x.rel <= CL.rival ? "#e53935" : "#8a96a8"}"></div></div>`;
+  const next = r.role === "C" ? "You wear the armband. A bad season or a dressing-room feud can cost it." : r.role === "VC" ? "Next: captain (needs 2+ seasons here, leadership and good ratings)." : "Next: vice-captain (seasons here, leadership and ratings count).";
+  c.innerHTML = card(`👥 ${esc(r.club)} dressing room`, r.mates.map(row).join("") + `<p class="cl-sub" style="margin-top:4px">😊 Friends (40+) lift your match rating and happiness a little. 😠 Rivals (-40 or lower) cost you a little.</p>`) +
+    card("🅲 Captaincy", `<p><b>${clRoleTxt(r)}</b> • ${r.seasons} season${r.seasons === 1 ? "" : "s"} here • leadership ${Math.round(S.cl.lead)}</p><p class="cl-sub">${next}</p>${r.capS ? `<p class="cl-sub">Captain here for ${r.capS} season${r.capS > 1 ? "s" : ""}.</p>` : ""}`) +
+    card("👔 Manager", `<p><b>${esc(m.name)}</b> • ${St[0]} ${St[1]}</p><p class="cl-sub">${St[2]}. Relationship: ${clRelTxt(m.rel)} (${m.rel > 0 ? "+" : ""}${m.rel}).</p>`) +
+    card("📣 Fans", `<div class="bar"><div style="width:${r.fan}%"></div></div><p class="cl-sub" style="margin-top:4px">${r.fan}/100. Goals, man-of-the-match games, big matches, loyalty and the armband raise it; bad seasons and transfer requests lower it. At 70 the fans sing your name.</p>${r.chant ? `<p>🎶 “${esc(r.chant)}”</p>` : ""}`); c.scrollTop = 0; }
+const _renderCareerCL = renderCareer;
+renderCareer = function () { _renderCareerCL.apply(this, arguments); try { if (!clOn()) return; const c = document.getElementById("overlay-content"); if (!c) return;
+  const cards = [...c.querySelectorAll(":scope > .nice-card")], at = cards.find(x => /Club Info/.test((x.querySelector("h3") || {}).textContent || "")) || cards[2] || null;
+  const h = clCardHtml(); if (at) at.insertAdjacentHTML("beforebegin", h); else c.insertAdjacentHTML("beforeend", h); } catch (e) { CL_ERR.push(String(e)); } };
+(function () { if (typeof document === "undefined") return; const s = document.createElement("style");
+  s.textContent = ".cl-sub{font-size:12px;color:var(--muted)}.cl-row{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}"; document.head.appendChild(s); })();
 // ===== P4pwa: installable app + offline play (service worker sw.js, built with the same stamp as this page) =====
 // The worker only takes over after this page has loaded, so it never slows the start. When a new worker takes control while this
 // page is an older build, the page reloads once, only when the game is idle and right after a save, and never twice for one build.
-const FL_BUILD = "9250f43800b2";
+const FL_BUILD = "c67143f3ec90";
 (function () {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   const idle = () => { try { return !(typeof BUSY !== "undefined" && BUSY) && !document.getElementById("modal").classList.contains("show") && !document.getElementById("cm-ov"); } catch (e) { return false; } };
