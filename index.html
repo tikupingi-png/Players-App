@@ -7239,17 +7239,20 @@ janWindow = async function () { const r = await _janWindowAsk(); if (S.pro) awai
 function dreamState() { const D = S.dream = S.dream && typeof S.dream === "object" ? S.dream : {}; D.clubs = Array.isArray(D.clubs) ? D.clubs.filter(x => x && x.name).slice(0, DREAM_MAX) : []; return D; }
 const dreamAge = () => S.season && S.season.age === S.age && !S.season.done ? S.age : S.season && S.season.age === S.age && S.season.done ? S.age + 1 : S.age;
 function dreamGen(d) { const t = teamObj(d.name); if (!t) return null; const lvl = t.str - 6, huge = isHugeClub(t), s = clamp((t.str - 55) / 30, 0, 1), cap = Math.min(99, ovrCap());
-  let ov = Math.max(S.ovr + 1, Math.min(lvl - 1, S.ovr + 5)); if (huge) ov = Math.max(ov, Math.min(ELITE_OVR, S.ovr + 6)); ov = Math.max(Math.min(ov, cap), Math.min(S.ovr, cap));
+  let ov = Math.max(S.ovr + 1, Math.min(lvl - 1, S.ovr + 5)); ov = Math.max(Math.min(ov, cap), Math.min(S.ovr, cap)); if (huge) ov = Math.min(99, Math.max(ov, ELITE_OVR)); // huge clubs only move for 85+, so the target is never below it
   const tg = [{ k: "ovr", n: ov, l: `Reach OVR ${ov}` }], pos = S.position;
   if (pos === "GK") { const n = Math.round(8 + 8 * s); tg.push({ k: "cs", n, l: `${n} clean sheets` }); }
-  else if (askAtt()) { const n = Math.round(8 + 12 * s); tg.push({ k: "goals", n, l: `${n} goals` }); }
+  else if (["ST", "CF", "LW", "RW"].includes(pos)) { const n = Math.round(8 + 12 * s); tg.push({ k: "goals", n, l: `${n} goals` }); }
   else if (["CM", "CDM", "CAM", "LM", "RM"].includes(pos)) { const n = Math.round(5 + 7 * s); tg.push({ k: "assists", n, l: `${n} assists` }); }
   else { const n = Math.round(22 + 8 * s); tg.push({ k: "apps", n, l: `${n} appearances` }); }
   const ar = Math.round((6.8 + 0.6 * s) * 10) / 10; tg.push({ k: "avg", n: ar, l: `Average rating ${ar.toFixed(1)}+` });
   const nat = typeof myNation === "function" && myNation(), I = S.intl || {};
-  if (t.str >= 80) tg.push({ k: "trophy", n: 1, l: "Win a trophy" });
+  if (t.str >= 80 && dreamContender()) tg.push({ k: "trophy", n: 1, l: "Win a trophy" });
   else if (t.str >= 72 && nat && S.age >= 18 && !I.retired) tg.push({ k: "caps", n: 1, l: "Earn a national call-up" });
   d.tg = tg; d.tgAge = dreamAge(); d.capsAt = I.caps || 0; return tg; }
+// a trophy target only when your current club can realistically win one: top-3 strength in its league, or str 80+
+function dreamContender() { const me = S.club && teamObj(S.club); if (!me) return false; if ((me.str || 0) >= 80) return true; const L = LEAGUES[me.league]; if (!L) return false;
+  return L.teams.slice().sort((a, b) => b.str - a.str).slice(0, 3).some(x => x.name === me.name); }
 function dreamEnsure() { const D = dreamState(); if (!S.pro) return D; const a = dreamAge();
   D.clubs.forEach(d => { if (d.heat == null) d.heat = 30; if ((d.start == null || a >= d.start) && (!Array.isArray(d.tg) || d.tgAge !== a)) { if (Array.isArray(d.tg) && !(d.last && d.last.age === d.tgAge)) d.prev = { tg: d.tg, tgAge: d.tgAge, capsAt: d.capsAt }; dreamGen(d); } }); return D; }
 function dreamStats(age) { const rows = (S.seasons || []).filter(r => r.age === age), o = { apps: 0, goals: 0, assists: 0, cs: 0, rs: 0, tro: 0 };
@@ -7281,7 +7284,8 @@ async function dreamApproach(win) { if (win !== "S" || !S.dream) return false; c
     S.tnews = (S.tnews || []).concat([{ y: curYear(), w: "S", text: `📞 ${t.name} approach ${S.name}'s agent.`, kind: "you" }]);
     await showDecision(`📞 ${t.name} approach`, `${askAg()}: "${t.name}'s sporting director just called. They followed you all season – your dream club wants to talk."`, [{ label: "Hear them out" }]);
     const out = askOutcome(t, { bonus: 5 });
-    if ((out.type === "offer" || out.type === "war" || out.type === "loan") && Math.random() < 0.85) { const moved = await askDeliver(t, out, { window: true, dream: true });
+    const roll = typeof window.__dreamRoll === "number" ? window.__dreamRoll : Math.random(); // test hook
+    if ((out.type === "offer" || out.type === "war" || out.type === "loan") && roll < 0.85) { const moved = await askDeliver(t, out, { window: true, dream: true });
       if (moved) { d.stage = "signed"; addEvent("⭐ Dream move", `You signed for your dream club ${t.name}.`); return true; } d.stage = "offered"; continue; }
     d.stage = "watching"; await showDecision(`📞 ${t.name}`, `${askAg()}: "They love your progress but want to see more before they bid${out.elite ? ` – a club that big wants OVR ${ELITE_OVR}+` : out.hint ? ` – think OVR ${out.hint}` : ""}."`, [{ label: "I'll keep going" }]); }
   return false; }
@@ -7344,7 +7348,18 @@ function eraNatList(id) { const base = Object.keys(COUNTRIES).filter(k => !COUNT
 function eraNatCountry(n) { if (COUNTRIES[n]) return COUNTRIES[n];
   for (const E of Object.values(typeof ERADB_ERANAT !== "undefined" ? ERADB_ERANAT : {})) for (const d of Object.values(E)) if (d.name === n) { const lk = NATIONS_DB[d.like]; const k = lk && Object.keys(COUNTRIES).find(x => !COUNTRIES[x].eraNat && eraNatCode(x) === d.like); if (k) return COUNTRIES[k]; }
   return COUNTRIES.England || Object.values(COUNTRIES)[0]; }
-fillCities = function () { const n = document.getElementById("c-nat").value; document.getElementById("c-city").innerHTML = eraNatCountry(n).cities.map(c => `<option>${esc(c)}</option>`).join("") + `<option value="Random">🎲 Random</option>`; };
+// birth cities of an era nation: the modern `like` country plus every successor in `from` (USSR adds Kyiv, Minsk, Tbilisi...; YUG adds Zagreb, Sarajevo...; TCH adds Bratislava...), GDR has its own list
+const ERA_NAT_CITIES = { GDR: ["East Berlin", "Leipzig", "Dresden", "Rostock", "Magdeburg", "Karl-Marx-Stadt", "Jena"] };
+function eraNatCities(code, d) { if (ERA_NAT_CITIES[code]) return ERA_NAT_CITIES[code].slice(); const out = [], add = l => (l || []).forEach(c => { if (!out.includes(c)) out.push(c); });
+  const keyOf = cd => Object.keys(COUNTRIES).find(x => !COUNTRIES[x].eraNat && eraNatCode(x) === cd);
+  const lk = keyOf(d.like); if (lk) add(COUNTRIES[lk].cities); d.from.split(",").filter(Boolean).forEach(f => { const k = keyOf(f); if (k) add(COUNTRIES[k].cities); }); return out; }
+function eraNatDef(n) { for (const E of Object.values(typeof ERADB_ERANAT !== "undefined" ? ERADB_ERANAT : {})) for (const [c, d] of Object.entries(E)) if (d.name === n) return [c, d]; return null; }
+const _eraNatCityCache = {};
+function eraNatCityList(n) { const hit = eraNatDef(n); if (!hit) return null; return _eraNatCityCache[n] || (_eraNatCityCache[n] = eraNatCities(hit[0], hit[1])); }
+// eraDbApply creates COUNTRIES[era nation] as a copy of the like country: give it the merged city list
+function eraNatPatchCountries() { for (const k of Object.keys(COUNTRIES)) { const C = COUNTRIES[k]; if (!C || !C.eraNat) continue; const l = eraNatCityList(k); if (l && l.length) COUNTRIES[k] = { ...C, cities: l }; } }
+if (typeof eraDbApply === "function") { const _eraDbApplyEN = eraDbApply; eraDbApply = function () { const r = _eraDbApplyEN.apply(this, arguments); try { eraNatPatchCountries(); } catch (e) {} return r; }; }
+fillCities = function () { const n = document.getElementById("c-nat").value; document.getElementById("c-city").innerHTML = (eraNatCityList(n) || eraNatCountry(n).cities).map(c => `<option>${esc(c)}</option>`).join("") + `<option value="Random">🎲 Random</option>`; };
 function eraNatRebuild() { const sel = document.getElementById("c-nat"), er = document.getElementById("c-era"); if (!sel) return;
   const id = er && ERAS[er.value] ? er.value : "present", list = eraNatList(id), pick = sel.dataset.pick || sel.value;
   let v = list.includes(pick) ? pick : null;
