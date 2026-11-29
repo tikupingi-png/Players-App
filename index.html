@@ -7,10 +7,13 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="shortcut icon" href="favicon.ico">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="Players-App">
+<meta name="theme-color" content="#0e1116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Football Life">
 <style>
   :root {
     --bg: #0e1116;
@@ -3357,7 +3360,9 @@ function heirs() {
   const kids = S.people.filter(p => p.child).sort((a, b) => (a.role === "Son" ? 0 : 1) - (b.role === "Son" ? 0 : 1) || b.age - a.age);
   if (kids.length) return kids.map(k => ({ first: k.name.split(" ")[0], daughter: k.role === "Daughter", label: `${k.role === "Son" ? "👦" : "👧"} ${k.name} (${k.role.toLowerCase()})`, id: k.id }));
   const sib = S.people.find(p => /brother|sister/i.test(p.role));
-  const n1 = natFirst("m"), n2 = natFirst("f");
+  // nephew/niece names are picked once and kept on this save, so the names shown are the names you continue as
+  if (!S.heirNames || !S.heirNames.m || !S.heirNames.f) S.heirNames = { m: natFirst("m"), f: natFirst("f") };
+  const n1 = S.heirNames.m, n2 = S.heirNames.f;
   return [{ first: n1, daughter: false, nephew: true, label: `👦 ${n1} (nephew${sib ? ", " + sib.name.split(" ")[0] + "'s son" : ""})` }, { first: n2, daughter: true, nephew: true, label: `👧 ${n2} (niece${sib ? ", " + sib.name.split(" ")[0] + "'s daughter" : ""})` }];
 }
 function continueHtml() { return card("🌳 Continue the family legacy", `<p style="color:var(--muted);font-size:13px">Start a new career at birth as your child (son first). Same surname, nationality and city. Backstory: footballer family.</p>${heirs().map((h, i) => `<button class="act-btn" onclick="continueLegacy(${i})">${esc(h.label)}</button>`).join("")}<button class="act-btn" onclick="newCareer()">➕ Start a completely new career</button>`, "border-color:#ffd600"); }
@@ -7490,6 +7495,7 @@ function deathCause() { const a = S.age, s = DEATH_SRC[S.hpSrc] || S.hpSrc || ""
   if (s === "age" || a >= 70) return ["old age", `You passed away peacefully in your sleep at ${a}. Your body had simply given all it had.`];
   if (s === "night") return ["heart failure", `Heart failure at just ${a}. The late nights and the strain on your body finally caught up with you.`];
   if (s === "train") return ["exhaustion", `You collapsed from exhaustion at ${a}. You pushed your body far past its limits and it couldn't recover.`];
+  if (s === "god") return ["divine intervention", `At ${a}, a higher power decided your story was complete.`];
   if (s === "match") return ["a collapse on the pitch", `You collapsed during a match at ${a} and couldn't be revived.`];
   if (a >= 45) return ["a long illness", `You passed away at ${a} after a long illness, with your family by your side.`];
   return ["a sudden illness", `A sudden illness took you at just ${a}, far too soon.`]; }
@@ -7540,6 +7546,7 @@ if (typeof window.kingSaveGod === "function") { const _kingSaveGodDeath = window
     let die = false; if (raw !== "" && isFinite(n) && Math.round(n) <= 0 && !S.dead) {
       await showDecision("☠️ Set health to 0?", "Your player will die. This ends the story (you can continue as an heir).", [{ label: "No, set it to 1", effect: () => die = false }, { label: "☠️ Yes, my player dies", effect: () => die = true }]);
       if (e) e.value = "1"; }
+    if (die) S.hpWarn = true; // health passes through 1 on its way to 0: no "health critical" flash on a confirmed God Mode death
     const h0 = hpNum(S.health); _kingSaveGodDeath.apply(this, arguments); const h1 = hpNum(S.health); if (h0 != null && h1 != null && h1 < h0) S.hpSrc = "god";
     if (die) { S.hpSrc = "god"; S.health = 0; updateHeader(); } else if (raw !== "" && isFinite(n) && Math.round(n) <= 0) toast("Health set to 1 (the minimum)"); }; }
 // ===================== P4s: SAVE EXPORT / IMPORT (back up careers) =====================
@@ -7698,11 +7705,12 @@ renderSaveList = function () { const r = _renderSaveListSV.apply(this, arguments
     const sea = S.season; let n = 0;
     (S.seasons || []).forEach(s => {
       if (sea && sea.done && s.year === sea.year && s.age === sea.age && !s.half) return;
+      if (!cmIsProSeason(s)) return; // a youth/academy cup of the same name doesn't count as a senior win
       (s.trophies || []).forEach(t => { if ((typeof t === "string" ? t : t && t.name) === name) n++; });
     });
     const list = S.intlTrophies || [];
     const end = skipLastIntl && list.length ? list.length - 1 : list.length;
-    for (let i = 0; i < end; i++) if (list[i] && list[i].name === name) n++;
+    for (let i = 0; i < end; i++) if (list[i] && !list[i].youth && list[i].name === name) n++;
     return n > 0;
   }
 
@@ -7885,6 +7893,13 @@ function stAwardsList(st) { const out = {}, order = [];
 function stTrophies(st) { const out = {}, order = [], add = (name, age, where, intl) => { if (!name) return; if (!out[name]) { out[name] = { name, list: [], intl }; order.push(name); } out[name].list.push({ age, where }); };
   (Array.isArray(st.seasons) ? st.seasons : []).forEach(s => (Array.isArray(s && s.trophies) ? s.trophies : []).forEach(t => add(typeof t === "string" ? t : t && t.name, s.age, s.club, false)));
   (Array.isArray(st.intlTrophies) ? st.intlTrophies : []).forEach(t => t && add(t.name, t.age, st.nationality, true));
+  // a flat legacy.trophies list ("Name @age" strings or {name, age}) adds only the wins not already in the season rows / international list
+  const flat = st.legacy && Array.isArray(st.legacy.trophies) ? st.legacy.trophies : [];
+  if (flat.length) { const left = {}; order.forEach(n => out[n].list.forEach(x => { const k = n + "@" + x.age; left[k] = (left[k] || 0) + 1; }));
+    flat.forEach(t => { let name = null, age = null; if (typeof t === "string") { const m = t.match(/^(.*?)\s*@\s*(\d+)\s*$/); name = (m ? m[1] : t).trim(); age = m ? +m[2] : null; } else if (t && typeof t === "object") { name = t.name; age = stNum(t.age) ? t.age : null; }
+      if (!name) return; const k = name + "@" + age; if (left[k] > 0) { left[k]--; return; }
+      if (age === null && out[name]) { const k2 = Object.keys(left).find(x => x.startsWith(name + "@") && left[x] > 0); if (k2) { left[k2]--; return; } }
+      add(name, age, null, false); }); }
   return order.map(n => out[n]).sort((a, b) => b.list.length - a.list.length); }
 function stChart(rows, st) { const pts = []; rows.forEach(s => { if (stNum(s.age) && stNum(s.ovr)) { const l = pts[pts.length - 1]; if (l && l.a === s.age) l.o = s.ovr; else pts.push({ a: s.age, o: s.ovr }); } });
   if (stNum(st.age) && stNum(st.ovr) && !st.retired && (!pts.length || st.age > pts[pts.length - 1].a)) pts.push({ a: st.age, o: st.ovr, now: true });
@@ -7897,7 +7912,7 @@ function stChart(rows, st) { const pts = []; rows.forEach(s => { if (stNum(s.age
 <polyline fill="none" stroke="#00e676" stroke-width="2.2" stroke-linejoin="round" points="${pts.map(p => x(p.a).toFixed(1) + "," + y(p.o).toFixed(1)).join(" ")}"/>
 <circle cx="${x(peak.a).toFixed(1)}" cy="${y(peak.o).toFixed(1)}" r="4" fill="#ffd600"/><text x="${Math.min(W - R - 40, Math.max(L + 2, x(peak.a) - 20)).toFixed(1)}" y="${Math.max(T + 8, y(peak.o) - 7).toFixed(1)}" fill="#ffd600">Peak ${peak.o}</text></svg>`; }
 function careerStatsHtml(st) { st = st || S; const rows = Array.isArray(st.seasons) ? st.seasons.filter(s => s && typeof s === "object") : [];
-  const gk = CS_POS.includes(st.position), tot = Object.assign({}, st.stats || {}); if (gk && st.position !== "GK" && !st.csDef) tot.cleanSheets = csRowsSum(st); // read-only view of a defender save not yet loaded since tracking began
+  const gk = CS_POS.includes(st.position), tot = Object.assign({}, st.stats || {}); if (gk) tot.cleanSheets = Math.max(stNum(tot.cleanSheets) ? tot.cleanSheets : 0, csRowsSum(st)); // read-only view of a defender save not yet loaded since tracking began
   // totals
   let sApps = 0, sAvgW = 0; rows.forEach(s => { if (stNum(s.apps) && stNum(s.avg) && s.apps > 0) { sApps += s.apps; sAvgW += s.avg * s.apps; } });
   const clubs = new Set(rows.map(s => s.club).filter(Boolean)).size, seasons = new Set(rows.map(s => s.age ?? s.year)).size;
@@ -7967,14 +7982,14 @@ if (typeof midSeasonSwitch === "function") { const _msMO = midSeasonSwitch; midS
 // the cs their season rows already recorded (plus the season in progress), so nothing is invented.
 const CS_POS = ["GK", "CB", "LB", "RB"], CS_DEF = ["CB", "LB", "RB"];
 function csRowsSum(st) { let n = 0; (st.seasons || []).forEach(r => { if (r && stNum(r.cs)) n += r.cs; }); const sea = st.season; if (sea && !sea.done && sea.st && stNum(sea.st.cs)) n += sea.st.cs; return n; }
-function csInit(isNew) { if (typeof S === "undefined" || !S.started || !S.stats || S.csDef) return;
-  if (!isNew && S.position !== "GK" && !(S.stats.cleanSheets > 0)) S.stats.cleanSheets = csRowsSum(S); S.csDef = 1; }
+function csInit(isNew) { if (typeof S === "undefined" || !S.started || !S.stats) return;
+  if (!isNew) { const sum = csRowsSum(S), cur = stNum(S.stats.cleanSheets) ? S.stats.cleanSheets : 0; if (cur < sum) S.stats.cleanSheets = sum; } S.csDef = 1; } // never below what the seasons recorded
 if (typeof startGame === "function") { const _sgCS = startGame; startGame = function () { const r = _sgCS.apply(this, arguments); try { if (S) delete S.csDef; csInit(true); } catch (e) {} return r; };
   const b = document.getElementById("start-btn"); if (b && b.onclick === _sgCS) b.onclick = startGame; }
 if (typeof loadCareer === "function") { const _lcCS = loadCareer; loadCareer = function () { const r = _lcCS.apply(this, arguments); try { csInit(false); } catch (e) {} return r; }; }
 if (typeof continueLegacy === "function") { const _clCS = continueLegacy; continueLegacy = function () { const r = _clCS.apply(this, arguments); try { if (S) delete S.csDef; csInit(true); } catch (e) {} return r; }; }
-if (typeof playGame === "function") { const _pgCS = playGame; playGame = async function (g, sim) { const r = await _pgCS.apply(this, arguments);
-  try { const res = g && g.res; if (res && res.played && !g.csDone && S.stats) { g.csDone = true; csInit(false); if (res.cs && CS_DEF.includes(S.position)) S.stats.cleanSheets = (S.stats.cleanSheets || 0) + 1; } } catch (e) {}
+if (typeof playGame === "function") { const _pgCS = playGame; playGame = async function (g, sim) { try { if (!S.csDef) csInit(false); } catch (e) {} const r = await _pgCS.apply(this, arguments); // backfill before this match lands in the season count
+  try { const res = g && g.res; if (res && res.played && !g.csDone && S.stats) { g.csDone = true; if (res.cs && CS_DEF.includes(S.position)) S.stats.cleanSheets = (S.stats.cleanSheets || 0) + 1; } } catch (e) {}
   return r; }; }
 // ===== P4hof: Hall of Fame – every saved career (active and finished) ranked by peak OVR, goals, trophies or Ballons d'Or =====
 // Built only when opened: the saved careers are parsed then, nothing runs at boot or per action. Read-only: tapping a career shows its
@@ -7984,7 +7999,8 @@ const HOF_TABS = [["ovr", "Peak OVR"], ["goals", "Goals"], ["trophies", "Trophie
 function hofRow(rec) { const st = rec && rec.state; if (!st || typeof st !== "object" || Array.isArray(st)) return null;
   const seas = Array.isArray(st.seasons) ? st.seasons.filter(x => x && typeof x === "object") : [], n = v => typeof v === "number" && isFinite(v) ? v : 0;
   const peak = Math.max(n(st.peakOvr), n(st.ovr), ...seas.map(x => n(x.ovr)));
-  const trophies = seas.reduce((a, x) => a + (Array.isArray(x.trophies) ? x.trophies.filter(Boolean).length : 0), 0) + (Array.isArray(st.intlTrophies) ? st.intlTrophies.filter(Boolean).length : 0);
+  let trophies = seas.reduce((a, x) => a + (Array.isArray(x.trophies) ? x.trophies.filter(Boolean).length : 0), 0) + (Array.isArray(st.intlTrophies) ? st.intlTrophies.filter(Boolean).length : 0);
+  try { if (typeof stTrophies === "function") trophies = stTrophies(st).reduce((a, t) => a + t.list.length, 0); } catch (e) {} // same total as Career stats (incl. a flat legacy.trophies list)
   const aw = Array.isArray(st.awards) ? st.awards.filter(a => typeof a === "string") : [], bt = Array.isArray(st.bdTrophies) ? st.bdTrophies : [];
   const ballons = Math.max(aw.filter(a => /Ballon d'Or \(Age/.test(a)).length, bt.filter(b => b && /Ballon d'Or$/.test(b.type || "")).length);
   const era = (typeof ERAS !== "undefined" && ERAS[st.era || "present"]) || null;
@@ -8019,6 +8035,10 @@ if (typeof lyMore === "function") { const _lyMoreHF = lyMore; lyMore = function 
 // The last-seen version lives in its own localStorage key, never inside the career saves. A fresh install (no saves) just stores the
 // newest version and is never shown it. Players with saves see it once, after boot has settled (no modal, overlay, video or busy action).
 const WHATS_NEW = [
+  { v: "2026.11.29c", date: "29 Nov 2026", items: [
+    "📲 <b>Add to Home Screen</b> to play full-screen, even offline. On iPhone: open the game in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. The Home Screen app keeps its own saves, so back up your careers in <i>Careers &amp; saves</i> first and restore them there.",
+    "🔧 <b>Fixes:</b> a senior cup win now plays its trophy video even if you won a youth cup with the same name. The nephew or niece you see is the one you continue as. A God Mode death has its own cause, with no false health warning. Defenders' clean sheets are never under-counted, Career Stats and the Hall of Fame count every trophy, and the tab bar highlights More when this screen opens by itself."
+  ] },
   { v: "2026.11.29b", date: "29 Nov 2026", items: [
     "💾 <b>Back up your careers.</b> Save them to a file or copy a code, then restore them on any device. Changed your mind after an import? <i>Restore last safety copy</i> puts things back.",
     "🎬 <b>Career moment videos</b> for your debut, first goal, trophy lifts, Ballon d'Or wins and transfer signings. Tap to skip.",
@@ -8045,7 +8065,7 @@ function newsOpenMore() { if (typeof lyBlocked === "function" && lyBlocked()) re
   if (seen && seen >= NEWS_V) return;
   let tries = 0; const idle = () => { try { return typeof S !== "undefined" && S.started && !(typeof BUSY !== "undefined" && BUSY) && !document.getElementById("modal").classList.contains("show") &&
       !document.getElementById("overlay").classList.contains("show") && !document.getElementById("cm-ov") && !document.body.classList.contains("menu-open") && document.getElementById("create-screen").classList.contains("hide"); } catch (e) { return false; } };
-  const tick = () => { if (newsSeen() >= NEWS_V) return; if (idle()) { renderNewsScreen(); return; } if (++tries < 60) setTimeout(tick, 500); };
+  const tick = () => { if (newsSeen() >= NEWS_V) return; if (idle()) { renderNewsScreen(); if (typeof lySetTab === "function") lySetTab("more"); return; } if (++tries < 60) setTimeout(tick, 500); };
   setTimeout(tick, 1200); })();
 if (typeof lyMore === "function") { const _lyMoreNW = lyMore; lyMore = function (open) { const r = _lyMoreNW.apply(this, arguments);
   try { const t = open && document.getElementById("ly-tiles"); if (t && !t.querySelector(".nw-tile")) { const tile = `<button type="button" class="ly-tile nw-tile" onclick="newsOpenMore()"><span class="ic">🆕</span><span>What's new</span><small class="nw-tv">v${esc(NEWS_V)}</small></button>`, row = t.querySelector(".ly-row");
@@ -8054,6 +8074,31 @@ if (typeof lyMore === "function") { const _lyMoreNW = lyMore; lyMore = function 
 .nw-list li{font-size:14px;line-height:1.45;padding:9px 0;border-top:1px solid var(--border,#2a3342)}.nw-list li:first-child{border-top:0;padding-top:2px}
 .nw-ver{text-align:center;font-size:12px;color:var(--muted);margin:10px 0 calc(24px + env(safe-area-inset-bottom,0px))}
 .nw-tile .nw-tv{font-size:9.5px;font-weight:600;color:var(--muted,#8a94a6);line-height:1}`; document.head.appendChild(s); })();
+// ===== P4pwa: installable app + offline play (service worker sw.js, built with the same stamp as this page) =====
+// The worker only takes over after this page has loaded, so it never slows the start. When a new worker takes control while this
+// page is an older build, the page reloads once, only when the game is idle and right after a save, and never twice for one build.
+const FL_BUILD = "e1ab3282ecc7";
+(function () {
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+  const idle = () => { try { return !(typeof BUSY !== "undefined" && BUSY) && !document.getElementById("modal").classList.contains("show") && !document.getElementById("cm-ov"); } catch (e) { return false; } };
+  const hadCtl = !!navigator.serviceWorker.controller;
+  let tries = 0;
+  function maybeReload(cache) {
+    if (!cache || cache === "fl-" + FL_BUILD) return; // this page is already the new build (network-first page load)
+    let done = ""; try { done = sessionStorage.getItem("flReloadedFor") || ""; } catch (e) {}
+    if (done === cache) return;
+    if (!idle()) { if (++tries < 120) setTimeout(() => maybeReload(cache), 1000); return; }
+    try { sessionStorage.setItem("flReloadedFor", cache); } catch (e) {}
+    try { if (typeof pfSaveNow === "function") pfSaveNow(); else if (typeof saveGame === "function") saveGame(); } catch (e) {}
+    location.reload();
+  }
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "fl-version" && hadCtl) maybeReload(e.data.cache); });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { const c = navigator.serviceWorker.controller; if (c && hadCtl) c.postMessage("fl-version"); });
+  const reg = () => navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" }).then(r => {
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") r.update().catch(() => {}); });
+  }).catch(() => {});
+  if (document.readyState === "complete") setTimeout(reg, 0); else window.addEventListener("load", () => setTimeout(reg, 0));
+})();
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
  * or append as a parts file after the other parts.
