@@ -272,7 +272,8 @@
 .god-toggle span{flex:1;line-height:1.35}
 </style>
 </head>
-<style>#overlay-header{padding-left:64px}</style><style>
+<style>#overlay-header{padding-left:64px}</style>
+<style>
 #tabs { gap: 0; }
 .tab { min-width: 0; flex: 1; font-size: 9px; padding: 5px 0; }
 .tab span.icon { font-size: 16px; }
@@ -439,8 +440,8 @@ body:has(#create-screen:not(.hide)) #menu-btn, body.creating #menu-btn { display
 /* Cum play-through: 9 tabs were squeezed to ~40px on 360px phones. Calendar and Skill tree live on the home quick strip, so they leave the bottom bar (7 tabs ≈ 51px). */
 #tabs .tab[data-s="calendar"], #tabs .tab[data-s="training"] { display: none; }
 #tabs .tab { font-size: 10px; letter-spacing: 0; }
-
-</style><body>
+</style>
+<body>
 <button id="menu-btn" aria-label="Menu"><span></span><span></span><span></span></button>
 <div id="menu-shade"></div>
 <div id="menu-panel">
@@ -1810,8 +1811,7 @@ function newCareer() {
   document.getElementById("create-screen").classList.remove("hide");
   CREATE_AV = randomAvatar(); renderAvatarEditor(document.getElementById("create-avatar"), CREATE_AV);
   renderTimeline(); renderStats(); updateHeader();
-}
-// ===================== FEATURES (pass 3) =====================
+}// ===================== FEATURES (pass 3) =====================
 // ---- More varied match decisions: CM gets 8 own situations; CB/FB/GK get >= 6 ----
 (function extendDecisions() {
   const D = (id, title, text, pos, opts, w) => ({ id, title, text, pos, w: w || 1, opts: opts.map(([label, node, base, win, lose, stat]) => ({ label, node, base, win, lose, stat })) });
@@ -7143,6 +7143,217 @@ body.ly-more-open #age-wrap{display:none!important}
 .p1-float{top:calc(env(safe-area-inset-top,0px) + 146px)!important}
 `; document.head.appendChild(s); })();
 try { renderStats(); if (S.started) { updateHeader(); renderTimeline(); } } catch (e) {}
+// ===================== P4q: ASK ABOUT ANY CLUB + DREAM CLUBS =====================
+// Agent screen: "Ask about a club" (any club in the current (era) world DB) and up to 3 FC-style dream clubs with seasonal targets.
+// State: S.ask {log:{windowKey:{club:1}}, pending:[], hist:[]}, S.dream {clubs:[{name, start, tg, tgAge, capsAt, heat, stage}]}. Old saves create both on first use.
+const ASK_MAX = 6, DREAM_MAX = 3;
+function askState() { const A = S.ask = S.ask && typeof S.ask === "object" ? S.ask : {}; if (!A.log || typeof A.log !== "object") A.log = {}; if (!Array.isArray(A.pending)) A.pending = []; if (!Array.isArray(A.hist)) A.hist = []; return A; }
+// window status from the player's side: summer = pre-season (no games yet), January = from the January window until ~day 170
+function askWin() {
+  if (!S.pro) return { open: false, key: "Y" + S.age, next: "pro", label: "Asking around unlocks with your first pro contract" };
+  const sea = S.season; if (!seasonActive()) return { open: false, key: "S" + (S.age + 1), next: "summer", label: "Window closed – the summer window opens with the new season" };
+  const played = sea.games.filter(g => g.res), a = sea.age, mid = sea.joinedDay != null || played.length > 0;
+  if (!mid) return { open: true, key: "S" + a, win: "S", label: "Summer window open" };
+  const last = played.length ? played[played.length - 1].day : sea.joinedDay || 0, f = sea.flags || {};
+  if (f.jan && last < 170) return { open: true, key: "J" + a, win: "J", label: "January window open" };
+  if (!f.jan) return { open: false, key: "J" + a, next: "jan", label: "Window closed – January window next" };
+  return { open: false, key: "S" + (a + 1), next: "summer", label: "Window closed – summer window next" }; }
+const askAtt = () => ["ST", "CF", "LW", "RW", "CAM"].includes(S.position);
+function askScore(t, bonus) { const lvl = t.str - 6, A = S.agent;
+  let eff = S.ovr + (S.age < 23 ? Math.max(0, (S.potential || S.ovr) - S.ovr) * 0.3 : 0) - Math.max(0, S.age - 30) * 1.5 + ((S.form ?? 50) - 50) / 10 + (A ? (A.rep - 50) / 25 : -1) + (bonus || 0);
+  eff += rng("ask" + t.name + (S.name || "") + S.age)() * 3 - 1.5; return eff - lvl; }
+function askHint(t) { const yb = S.age < 23 ? Math.max(0, (S.potential || S.ovr) - S.ovr) * 0.3 : 0; let n = Math.round(t.str - 6 - 3 - yb + Math.max(0, S.age - 30) * 1.5);
+  n = Math.max(S.ovr + 1, n); if (isHugeClub(t)) n = Math.max(ELITE_OVR, n); return Math.min(99, n); }
+function askOutcome(t, o = {}) { const sc = askScore(t, o.bonus), huge = isHugeClub(t), r = { club: t.name, sc: Math.round(sc * 10) / 10 };
+  if (transferBan(t.name)) return { ...r, type: "ban" };
+  if (huge && S.ovr < ELITE_OVR) return { ...r, type: "no", elite: true, hint: askHint(t) }; // p4_elite rule: huge clubs only move for 85+
+  if (sc >= -3) return { ...r, type: huge && S.ovr >= 88 && Math.random() < (S.ovr >= 90 ? 0.85 : 0.65) ? "war" : "offer" };
+  if (sc >= -7 && S.age <= 22 && !S.loan) return { ...r, type: "loan" };
+  if (sc >= -6 && (S.age <= 19 || !S.contract || S.contract.until - S.age <= 0)) return { ...r, type: "trial" };
+  return { ...r, type: "no", hint: askHint(t) }; }
+const askAg = () => S.agent ? S.agent.name : "Your agent";
+function askQueue(t, type, extra) { const A = askState(), W = askWin(); if (A.pending.some(p => p.club === t.name)) return;
+  A.pending.push(Object.assign({ club: t.name, type, skip: W.open ? W.key : null, y: curYear() }, extra || {})); if (A.pending.length > 8) A.pending.splice(0, A.pending.length - 8); }
+// bidding war between the asked huge club and up to two other huge clubs (reuses p4_elite's eliteOffer / biddingWar)
+function askWarOffers(t, first) { const E = eliteState(), pool = hugeClubs().filter(x => x.name !== t.name && x.name !== S.club && !transferBan(x.name) && E.cool[x.name] !== E.widx);
+  const others = shuffle(pool, Math.random).slice(0, Math.random() < 0.5 ? 2 : 1).map(eliteOffer).filter(Boolean); const offers = [first, ...others];
+  const steps = offers.length >= 2 ? biddingWar(offers) : []; if (typeof eraCapFee === "function") offers.forEach(o => { if (o.fee) o.fee = eraCapFee(o.fee); }); return { offers, steps }; }
+// returns true when the player moved
+async function askDeliver(t, out, ctx = {}) {
+  const W = askWin(), ag = askAg(), say = (ti, tx) => showDecision(ti, tx, [{ label: "OK" }]);
+  if (out.type === "ban") { await say(`⛔ ${t.name}`, `${ag}: "${t.name} are under a transfer ban – they can't sign anyone right now."`); return false; }
+  if (out.type === "no") { await say(`🙅 ${t.name}: not interested`, `${ag}: "I spoke to ${t.name}. They're not interested – come back when you're better. ${out.elite ? `A club that big only moves for elite players: roughly OVR ${out.hint}+.` : `They'd want to see you at around OVR ${out.hint}${t.str >= 78 ? " with ratings above 7" : ""}.`}"`); return false; }
+  const kind = out.type === "loan" ? "loan" : "perm", live = ctx.window || W.open;
+  if (out.type === "trial") { const p = clamp(0.45 + out.sc * 0.06 + ((S.form ?? 50) - 50) / 200, 0.1, 0.85), good = Math.random() < p;
+    await showDecision(`🧪 Trial at ${t.name}`, `${ag}: "${t.name} will take a look at you – a week training with their first team."`, [{ label: "Give it everything" }]);
+    S.interest = S.interest || {}; S.interest[t.name] = clamp((S.interest[t.name] || 20) + (good ? 20 : -5));
+    if (!good) { addEvent("🧪 Trial", `The trial at ${t.name} didn't convince them.`); await say(`🧪 ${t.name}`, "The trial didn't convince them. Keep working and try again next window."); return false; }
+    addEvent("🧪 Trial", `You impressed at ${t.name}.`); out = { ...out, type: "offer" };
+    if (!live || !twCan("perm")) { askQueue(t, "offer", { bonus: 3 }); await say(`🧪 ${t.name} impressed`, `${ag}: "They liked what they saw. They'll come in with an offer next window."`); return false; } }
+  if (!live || !twCan(kind)) { askQueue(t, out.type, ctx.dream ? { dream: 1, bonus: 5 } : null);
+    const why = !live ? "the window is closed" : twWhy(kind);
+    S.tnews = (S.tnews || []).concat([{ y: curYear(), w: "S", text: `⏳ ${t.name} will come back for ${S.name} next window.`, kind: "you" }]);
+    await say(`⏳ ${t.name}: next window`, `${ag}: "${t.name} are interested${out.type === "loan" ? " in a loan" : ""}, but ${why}. They'll come in next window."`); return false; }
+  const huge = isHugeClub(t), note = ctx.dream ? `⭐ Your dream club ${t.name} want you.` : `📞 You asked – ${t.name} answered.`;
+  if (out.type === "loan") { const o = makeOffer(t, { kind: "loan", note: `${note} A loan to get you minutes.` }); o.asked = true;
+    return (await presentOffer(o, { title: `🔄 ${t.name}: loan offer` })) === "accepted"; }
+  let o = (huge ? eliteOffer(t) : null) || makeOffer(t, {}); o.note = `${note} ${o.note || ""}`.trim(); o.asked = true;
+  if (o.fee && budgetLeft(t.name) < o.fee * (huge ? 0.5 : 1)) {
+    if (S.age <= 22 && !S.loan && twCan("loan")) { const lo = makeOffer(t, { kind: "loan", note: `${t.name} can't afford the fee this window – they offer a loan instead.` }); return (await presentOffer(lo, { title: `🔄 ${t.name}: loan offer` })) === "accepted"; }
+    await say(`💸 ${t.name}`, `${ag}: "${t.name} like you, but they can't afford the fee right now."`); return false; }
+  if (out.type === "war") { const { offers, steps } = askWarOffers(t, o);
+    if (offers.length >= 2) { const names = offers.map(x => x.club).join(", ");
+      S.tnews = (S.tnews || []).concat([{ y: curYear(), w: "S", text: `🔥 Bidding war for ${S.name}: ${names}.`, kind: "elite" }]);
+      await showDecision("🔥 Bidding war!", "", [{ label: "Show me the offers" }], { html: `<div class="elite-card"><div class="elite-h">🔥 BIDDING WAR</div><p>"Word got out that ${esc(t.name)} asked about you. Now <b>${esc(names)}</b> are fighting over you."</p>${steps.length ? `<p style="margin-top:6px">${steps.map(esc).join("<br>")}</p>` : ""}</div>` });
+      for (const x of offers) { if (!twCan("perm")) break; x.asked = true; const res = await presentOffer(x, { title: `🔥 Bidding war • ${x.club}` }); if (res === "accepted") return true; }
+      return false; } }
+  return (await presentOffer(o, { title: `📞 ${t.name} answer` })) === "accepted"; }
+async function askClub(name) { if (BUSY) return; const t = teamObj(name); if (!t || !LEAGUES[t.league]) return;
+  const W = askWin(), A = askState();
+  if (!S.pro) { toast("🔒 " + W.label); return; }
+  if (name === S.club || (S.loan && S.loan.parent && S.loan.parent.name === name)) { toast("That's your own club"); return; }
+  const k = W.key, lg = A.log[k] = A.log[k] || {};
+  if (lg[name]) { toast(`Already asked ${name} this window`); return; }
+  if (Object.keys(lg).length >= ASK_MAX) { toast(`${askAg()} has made ${ASK_MAX} calls this window – wait for the next one`); return; }
+  lg[name] = 1; const ks = Object.keys(A.log); if (ks.length > 6) ks.slice(0, ks.length - 6).forEach(x => delete A.log[x]);
+  const out = askOutcome(t); A.hist.push({ key: k, club: name, type: out.type, ovr: S.ovr, y: curYear() }); if (A.hist.length > 40) A.hist.splice(0, A.hist.length - 40);
+  let moved = false; setBusy(true); try { moved = await askDeliver(t, out); } finally { setBusy(false); }
+  updateHeader(); if (moved) renderAgent(); else renderAsk("ask"); return out; }
+// pending asks + dream approaches are handled in the next real window
+async function askWindowPass(win) { if (!S.pro || S.retired) return false; const A = askState(), key = twState().key;
+  if (await dreamApproach(win)) return true;
+  const due = A.pending.filter(p => p.skip !== key); A.pending = A.pending.filter(p => p.skip === key);
+  for (const p of due) { const t = teamObj(p.club); if (!t || t.name === S.club) continue;
+    let out = askOutcome(t, { bonus: p.bonus || 0 }); // realistic: form/OVR may have changed since
+    if (out.type === "trial") out = { ...out, type: p.type === "loan" ? "loan" : "offer" };
+    if (out.type === "no" || out.type === "ban") { addEvent("📉 Interest cooled", `${t.name} decided not to follow up on their interest.`); continue; }
+    if (!twCan(out.type === "loan" ? "loan" : "perm")) { p.skip = key; A.pending.push(p); continue; }
+    await showDecision(`📞 ${t.name} are back`, `${askAg()}: "As promised, ${t.name} have come back in for you."`, [{ label: "Let's hear it" }]);
+    if (await askDeliver(t, out, { window: true, dream: !!p.dream })) return true; }
+  return false; }
+const _transferCheckAsk = transferCheck;
+transferCheck = async function () { const fresh = S.pro && S.lastWindow !== "S" + S.age; const r = await _transferCheckAsk(); if (fresh && S.pro && S.lastWindow === "S" + S.age) await askWindowPass("S"); return r; };
+const _janWindowAsk = janWindow;
+janWindow = async function () { const r = await _janWindowAsk(); if (S.pro) await askWindowPass("J"); return r; };
+// ---------------- dream clubs ----------------
+function dreamState() { const D = S.dream = S.dream && typeof S.dream === "object" ? S.dream : {}; D.clubs = Array.isArray(D.clubs) ? D.clubs.filter(x => x && x.name).slice(0, DREAM_MAX) : []; return D; }
+const dreamAge = () => S.season && S.season.age === S.age && !S.season.done ? S.age : S.season && S.season.age === S.age && S.season.done ? S.age + 1 : S.age;
+function dreamGen(d) { const t = teamObj(d.name); if (!t) return null; const lvl = t.str - 6, huge = isHugeClub(t), s = clamp((t.str - 55) / 30, 0, 1), cap = Math.min(99, ovrCap());
+  let ov = Math.max(S.ovr + 1, Math.min(lvl - 1, S.ovr + 5)); if (huge) ov = Math.max(ov, Math.min(ELITE_OVR, S.ovr + 6)); ov = Math.max(Math.min(ov, cap), Math.min(S.ovr, cap));
+  const tg = [{ k: "ovr", n: ov, l: `Reach OVR ${ov}` }], pos = S.position;
+  if (pos === "GK") { const n = Math.round(8 + 8 * s); tg.push({ k: "cs", n, l: `${n} clean sheets` }); }
+  else if (askAtt()) { const n = Math.round(8 + 12 * s); tg.push({ k: "goals", n, l: `${n} goals` }); }
+  else if (["CM", "CDM", "CAM", "LM", "RM"].includes(pos)) { const n = Math.round(5 + 7 * s); tg.push({ k: "assists", n, l: `${n} assists` }); }
+  else { const n = Math.round(22 + 8 * s); tg.push({ k: "apps", n, l: `${n} appearances` }); }
+  const ar = Math.round((6.8 + 0.6 * s) * 10) / 10; tg.push({ k: "avg", n: ar, l: `Average rating ${ar.toFixed(1)}+` });
+  const nat = typeof myNation === "function" && myNation(), I = S.intl || {};
+  if (t.str >= 80) tg.push({ k: "trophy", n: 1, l: "Win a trophy" });
+  else if (t.str >= 72 && nat && S.age >= 18 && !I.retired) tg.push({ k: "caps", n: 1, l: "Earn a national call-up" });
+  d.tg = tg; d.tgAge = dreamAge(); d.capsAt = I.caps || 0; return tg; }
+function dreamEnsure() { const D = dreamState(); if (!S.pro) return D; const a = dreamAge();
+  D.clubs.forEach(d => { if (d.heat == null) d.heat = 30; if ((d.start == null || a >= d.start) && (!Array.isArray(d.tg) || d.tgAge !== a)) { if (Array.isArray(d.tg) && !(d.last && d.last.age === d.tgAge)) d.prev = { tg: d.tg, tgAge: d.tgAge, capsAt: d.capsAt }; dreamGen(d); } }); return D; }
+function dreamStats(age) { const rows = (S.seasons || []).filter(r => r.age === age), o = { apps: 0, goals: 0, assists: 0, cs: 0, rs: 0, tro: 0 };
+  rows.forEach(r => { o.apps += r.apps || 0; o.goals += r.goals || 0; o.assists += r.assists || 0; o.cs += r.cs || 0; o.rs += (r.avg || 0) * (r.apps || 0); o.tro += (r.trophies || []).length; });
+  const sea = S.season; if (sea && sea.age === age && !sea.done && sea.st) { const s = sea.st; o.apps += s.apps || 0; o.goals += s.goals || 0; o.assists += s.assists || 0; o.cs += s.cs || 0; o.rs += (s.ratings || []).reduce((a, b) => a + b, 0); }
+  o.avg = o.apps ? o.rs / o.apps : 0; return o; }
+function dreamProg(d, x) { const st = dreamStats(d.tgAge);
+  return x.k === "ovr" ? S.ovr : x.k === "avg" ? (st.apps >= 5 ? Math.round(st.avg * 100) / 100 : 0) : x.k === "trophy" ? st.tro : x.k === "caps" ? Math.max(0, ((S.intl || {}).caps || 0) - (d.capsAt || 0)) : st[x.k] || 0; }
+function dreamAdd(name) { const D = dreamState(), t = teamObj(name); if (!t) return;
+  if (name === S.club) { toast("You already play for them"); return; } if (D.clubs.some(d => d.name === name)) { toast("Already a dream club"); return; }
+  if (D.clubs.length >= DREAM_MAX) { toast(`Up to ${DREAM_MAX} dream clubs – remove one first`); return; }
+  const sea = S.season, late = seasonActive() && sea.games.filter(g => g.res).length > 8; // added late: targets start next season (no free hits)
+  D.clubs.push({ name, heat: 30, stage: "new", start: late ? S.age + 1 : dreamAge(), added: S.age }); dreamEnsure();
+  addEvent("⭐ Dream club", `You told ${askAg()} that ${name} is a dream club.${late ? " Targets start next season." : ""}`); renderAgent(); }
+function dreamDel(i) { const D = dreamState(); const d = D.clubs[i]; if (!d) return; D.clubs.splice(i, 1); toast(`${d.name} removed from your dream clubs`); renderAgent(); }
+// season end: hit every target -> scouted (approach + offer next summer window); miss -> interest cools
+const _finishSeasonDream = finishSeason;
+finishSeason = async function (silent) { const sea = S.season, wasDone = sea && sea.done; await _finishSeasonDream(silent); if (!sea || wasDone || !sea.pro || !S.dream) return; try { dreamSeasonEnd(sea.age); } catch (e) { } };
+function dreamSeasonEnd(age) { const D = dreamState(); S.interest = S.interest || {};
+  D.clubs.forEach(d => { const g = Array.isArray(d.tg) && d.tgAge === age ? d : d.prev && d.prev.tgAge === age ? d.prev : null; if (!g || d.name === S.club) return;
+    const n = g.tg.length, hits = g.tg.filter(x => dreamProg(g, x) >= x.n).length; d.last = { age, hits, n }; d.prev = null;
+    if (hits === n) { d.heat = clamp((d.heat || 30) + 25); d.stage = "scouted"; S.interest[d.name] = clamp((S.interest[d.name] || 20) + 15);
+      addEvent("🔭 Dream club scouting", `${d.name} scouts watched you hit every target this season (${hits}/${n}). Expect a call in the summer window.`);
+      S.tnews = (S.tnews || []).concat([{ y: curYear(), w: "S", text: `🔭 ${d.name} have scouted ${S.name} all season.`, kind: "you" }]); }
+    else if (n >= 3 && hits === n - 1) { d.heat = clamp((d.heat || 30) + 5); d.stage = "watching"; addEvent("👀 Dream club", `${d.name} liked your season (${hits}/${n} targets) and keep watching.`); }
+    else { d.heat = clamp((d.heat || 30) - 12); d.stage = "cool"; S.interest[d.name] = clamp((S.interest[d.name] || 20) - 10); addEvent("🧊 Interest cooled", `${d.name} were watching, but you missed your targets (${hits}/${n}). Their interest has cooled.`); } }); }
+async function dreamApproach(win) { if (win !== "S" || !S.dream) return false; const D = dreamState();
+  for (const d of D.clubs) { if (d.stage !== "scouted") continue; const t = teamObj(d.name); d.stage = "approach"; if (!t || t.name === S.club) continue;
+    S.tnews = (S.tnews || []).concat([{ y: curYear(), w: "S", text: `📞 ${t.name} approach ${S.name}'s agent.`, kind: "you" }]);
+    await showDecision(`📞 ${t.name} approach`, `${askAg()}: "${t.name}'s sporting director just called. They followed you all season – your dream club wants to talk."`, [{ label: "Hear them out" }]);
+    const out = askOutcome(t, { bonus: 5 });
+    if ((out.type === "offer" || out.type === "war" || out.type === "loan") && Math.random() < 0.85) { const moved = await askDeliver(t, out, { window: true, dream: true });
+      if (moved) { d.stage = "signed"; addEvent("⭐ Dream move", `You signed for your dream club ${t.name}.`); return true; } d.stage = "offered"; continue; }
+    d.stage = "watching"; await showDecision(`📞 ${t.name}`, `${askAg()}: "They love your progress but want to see more before they bid${out.elite ? ` – a club that big wants OVR ${ELITE_OVR}+` : out.hint ? ` – think OVR ${out.hint}` : ""}."`, [{ label: "I'll keep going" }]); }
+  return false; }
+// ---------------- UI ----------------
+let ASK_MODE = "ask", ASK_ROWS = [];
+function dreamHtml(compact) { const D = dreamEnsure();
+  if (!D.clubs.length) return compact ? "" : `<p style="font-size:12px;color:var(--muted)">Pick up to ${DREAM_MAX} clubs. Each season you get targets – hit them all and they'll scout you, approach your agent and bid in the next window.</p>`;
+  const stg = { new: "🆕 Watching from afar", scouted: "🔭 Scouted – approach expected next window", approach: "📞 Approached", offered: "📨 Made an offer", watching: "👀 Watching", cool: "🧊 Interest cooled", signed: "✅ Signed" };
+  return D.clubs.map((d, i) => { const t = teamObj(d.name);
+    const rows = !t ? `<p style="font-size:11px;color:var(--muted)">Not in this world.</p>` : !Array.isArray(d.tg) ? `<p style="font-size:11px;color:var(--muted)">${S.pro ? "Targets start next season." : "Targets start with your first pro contract."}</p>` :
+      d.tg.map(x => { const v = dreamProg(d, x), p = clamp(Math.round(v / x.n * 100)), done = v >= x.n; return `<div class="dr-t"><span>${done ? "✅" : "▫️"} ${esc(x.l)}</span><b>${x.k === "avg" ? (v ? v.toFixed(2) : "–") : v}/${x.k === "avg" ? x.n.toFixed(1) : x.n}</b></div>${bar(p, done ? "#00e676" : "#40c4ff")}`; }).join("");
+    return `<div class="dr-c"><div class="dr-h"><span class="ask-k" style="width:20px;height:20px">${kitSwatch(clubKit(d.name).home, 18)}</span><b style="flex:1">${esc(d.name)}</b>${t && isHugeClub(t) ? "⭐" : ""}${compact ? "" : `<button class="dr-x" aria-label="Remove" onclick="dreamDel(${i})">✕</button>`}</div>
+      <p style="font-size:11px;color:var(--muted)">${stg[d.stage] || stg.new} • interest ${d.heat ?? 30}%</p>${bar(d.heat ?? 30, "#ffd600")}${rows}</div>`; }).join(""); }
+function askCardsHtml() { const W = askWin(), A = askState(), used = Object.keys(A.log[W.key] || {}).length, D = dreamState(), pend = A.pending.map(p => p.club);
+  return card("📞 Ask about a club", `<p style="font-size:12px">${W.open ? "🟢" : "🔴"} ${esc(W.label)} • calls ${used}/${ASK_MAX}</p><p style="font-size:11px;color:var(--muted);margin-top:2px">${esc(askAg())} sounds out any club for you. One call per club per window.${pend.length ? ` Coming back next window: ${esc(pend.join(", "))}.` : ""}</p>
+    <button class="act-btn" style="margin-top:8px" onclick="renderAsk('ask')"${S.pro ? "" : " disabled"}>🔎 Ask about a club</button>`) +
+    card("⭐ Dream clubs", dreamHtml(false) + (D.clubs.length < DREAM_MAX ? `<button class="act-btn" style="margin-top:8px" onclick="renderAsk('dream')">➕ Add a dream club</button>` : ""), "border-color:#ffd600"); }
+function renderAsk(mode) { ASK_MODE = mode === "dream" ? "dream" : "ask"; const c = setOv(ASK_MODE === "dream" ? "Pick a dream club" : "Ask about a club"); backHandler = renderAgent;
+  const W = askWin(), A = askState(), used = Object.keys(A.log[W.key] || {}).length;
+  c.innerHTML = (ASK_MODE === "ask" ? card("📞 Ask about a club", `<p style="font-size:12px">${W.open ? "🟢" : "🔴"} ${esc(W.label)} • calls ${used}/${ASK_MAX}</p><p style="font-size:11px;color:var(--muted)">${W.open ? "Offers can be signed now." : "Interested clubs will come in next window."} Huge clubs (⭐) only move for OVR ${ELITE_OVR}+.</p>`) : card("⭐ Dream club", `<p style="font-size:12px">Pick up to ${DREAM_MAX}. You get realistic targets for each club every season.</p>`)) +
+    `<div class="ask-f"><input id="ask-q" type="search" placeholder="Search clubs…" autocomplete="off" oninput="askList()"><select id="ask-lg" onchange="askList()"><option value="">All leagues</option>${leagueKeys().map(k => `<option value="${k}">${esc(LEAGUES[k].name)}</option>`).join("")}</select></div><div id="ask-list"></div>`;
+  c.scrollTop = 0; askList(); }
+function askList() { const el = document.getElementById("ask-list"); if (!el) return; const q = ((document.getElementById("ask-q") || {}).value || "").trim().toLowerCase(), lg = (document.getElementById("ask-lg") || {}).value || "";
+  const W = askWin(), A = askState(), asked = A.log[W.key] || {}, D = dreamState();
+  const all = allClubs().filter(t => (!lg || t.league === lg) && (!q || t.name.toLowerCase().includes(q))).sort((a, b) => b.str - a.str || a.name.localeCompare(b.name));
+  ASK_ROWS = all.slice(0, 80);
+  el.innerHTML = ASK_ROWS.map((t, i) => { const own = t.name === S.club, tag = own ? "your club" : ASK_MODE === "ask" ? (asked[t.name] ? "✓ asked" : "") : D.clubs.some(d => d.name === t.name) ? "⭐ dream" : "";
+    return `<button type="button" class="ask-row"${own ? " disabled" : ""} onclick="askPick(${i})"><span class="ask-k">${kitSwatch(clubKit(t.name).home, 22)}</span><span class="ask-n"><b>${esc(t.name)}</b><br><small>${esc(LEAGUES[t.league].name)} • str ${t.str}${isHugeClub(t) ? " ⭐" : ""}</small></span><span class="ask-tag">${tag}</span></button>`; }).join("") +
+    (all.length > 80 ? `<p style="font-size:11px;color:var(--muted);text-align:center;margin:8px 0">${all.length - 80} more – search or pick a league</p>` : "") + (all.length ? "" : "<p style='color:var(--muted);margin:8px'>No clubs match.</p>"); }
+function askPick(i) { const t = ASK_ROWS[i]; if (!t || BUSY) return; if (ASK_MODE === "dream") return dreamAdd(t.name); return askClub(t.name); }
+const _renderAgentAsk = renderAgent;
+renderAgent = function () { _renderAgentAsk(); if (!S.agent) return; const c = document.getElementById("overlay-content"); if (!c) return; const cards = c.querySelectorAll(".nice-card"), html = askCardsHtml();
+  if (cards.length >= 2) cards[1].insertAdjacentHTML("afterend", html); else c.insertAdjacentHTML("beforeend", html); };
+const _renderCareerDream = renderCareer;
+renderCareer = function () { _renderCareerDream(); if (!S.started || !S.dream || !S.pro) return; const h = dreamHtml(true); if (!h) return; const c = document.getElementById("overlay-content"); if (c) c.insertAdjacentHTML("beforeend", card("⭐ Dream clubs", h, "border-color:#ffd600")); };
+(function () { const st = document.createElement("style"); st.textContent = `.ask-f{display:flex;gap:6px;margin:8px 0}.ask-f input,.ask-f select{flex:1;min-width:0;height:44px;font-size:16px;border-radius:10px;border:1px solid #2a3340;background:#1e252f;color:#fff;padding:0 10px}.ask-f select{flex:0 0 40%;-webkit-appearance:none;appearance:none;background:#1e252f url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%276%27%3E%3Cpath d=%27M0 0l5 6 5-6z%27 fill=%27%238b95a5%27/%3E%3C/svg%3E") no-repeat right 10px center;padding-right:26px;text-overflow:ellipsis}
+.ask-row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0 0 6px;padding:6px 10px;border-radius:12px;border:1px solid #2a3340;background:#171c24;color:#fff;text-align:left;font-size:14px}.ask-row:disabled{opacity:.45}.ask-k{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}.ask-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.ask-n small{color:#8b95a5;font-size:11px}.ask-tag{font-size:11px;color:#ffd600;white-space:nowrap}
+.dr-c{border:1px solid #2a3340;border-radius:12px;padding:8px;margin-top:8px}.dr-h{display:flex;align-items:center;gap:8px;margin-bottom:2px}.dr-x{width:36px;height:36px;border-radius:10px;border:1px solid #2a3340;background:#1e252f;color:#ff8a80;font-size:14px}.dr-t{display:flex;justify-content:space-between;font-size:12px;margin:6px 0 3px}`; document.head.appendChild(st); })();
+// ===================== P4r: ERA NATIONALITY (Soviet Union, Yugoslavia, Czechoslovakia, East Germany) =====================
+// Old eras: a successor nationality (e.g. Ukraine) becomes the era nation (Soviet Union) after start / legacy / load,
+// and the create-player country list is rebuilt whenever the era picker changes (reverts for modern eras).
+function eraNatFix() { try { if (typeof S === "undefined" || !S || !S.started || !S.nationality || typeof eraNatLabel !== "function") return false;
+  const lab = eraNatLabel(S.nationality); if (!lab || lab === S.nationality) return false;
+  eraDbFixBornText(); S.natBorn = S.natBorn || S.nationality; S.nationality = lab; return true; } catch (e) { return false; } }
+const _startGameEN = startGame;
+startGame = function () { const r = _startGameEN.apply(this, arguments); if (eraNatFix()) { try { updateHeader(); saveGame(); } catch (e) {} } return r; };
+document.getElementById("start-btn").onclick = startGame;
+if (typeof continueLegacy === "function") { const _continueLegacyEN = continueLegacy; continueLegacy = function () { const r = _continueLegacyEN.apply(this, arguments); if (eraNatFix()) { try { updateHeader(); saveGame(); } catch (e) {} } return r; }; }
+const _loadCareerEN = loadCareer;
+loadCareer = function () { const r = _loadCareerEN.apply(this, arguments); if (eraNatFix()) { try { updateHeader(); renderTimeline(); saveGame(); } catch (e) {} } return r; };
+// ---- create screen ----
+function eraNatDefs(id) { return (typeof ERADB_ERANAT !== "undefined" && ERADB_ERANAT[id]) || null; }
+const eraNatCode = k => { try { const r = _nationRecEraDb(k); return r && (r.code || r.nat) || null; } catch (e) { return null; } };
+function eraNatList(id) { const base = Object.keys(COUNTRIES).filter(k => !COUNTRIES[k].eraNat), E = eraNatDefs(id); if (!E) return base;
+  const owner = {}; Object.entries(E).forEach(([c, d]) => d.from.split(",").filter(Boolean).forEach(f => owner[f] = c));
+  const out = [], seen = new Set();
+  base.forEach(k => { const cd = eraNatCode(k), c = cd && owner[cd]; if (c) { if (!seen.has(c)) { seen.add(c); out.push(E[c].name); } return; } out.push(k);
+    Object.entries(E).forEach(([c2, d]) => { if (!d.from && !seen.has(c2) && cd === d.like) { seen.add(c2); out.push(d.name); } }); }); // East Germany after Germany
+  Object.entries(E).forEach(([c, d]) => { if (!seen.has(c)) out.push(d.name); }); return out; }
+function eraNatCountry(n) { if (COUNTRIES[n]) return COUNTRIES[n];
+  for (const E of Object.values(typeof ERADB_ERANAT !== "undefined" ? ERADB_ERANAT : {})) for (const d of Object.values(E)) if (d.name === n) { const lk = NATIONS_DB[d.like]; const k = lk && Object.keys(COUNTRIES).find(x => !COUNTRIES[x].eraNat && eraNatCode(x) === d.like); if (k) return COUNTRIES[k]; }
+  return COUNTRIES.England || Object.values(COUNTRIES)[0]; }
+fillCities = function () { const n = document.getElementById("c-nat").value; document.getElementById("c-city").innerHTML = eraNatCountry(n).cities.map(c => `<option>${esc(c)}</option>`).join("") + `<option value="Random">🎲 Random</option>`; };
+function eraNatRebuild() { const sel = document.getElementById("c-nat"), er = document.getElementById("c-era"); if (!sel) return;
+  const id = er && ERAS[er.value] ? er.value : "present", list = eraNatList(id), pick = sel.dataset.pick || sel.value;
+  let v = list.includes(pick) ? pick : null;
+  if (!v) { const E = eraNatDefs(id), cd = eraNatCode(pick); if (E && cd) { const hit = Object.values(E).find(d => d.from.split(",").includes(cd)); if (hit) v = hit.name; } }
+  if (!v) for (const E of Object.values(ERADB_ERANAT)) for (const d of Object.values(E)) if (!v && d.name === pick) { const k = list.find(x => eraNatCode(x) === d.like); if (k) v = k; } // era nation -> modern country
+  sel.innerHTML = list.map(n => `<option>${esc(n)}</option>`).join(""); sel.value = v || (list.includes("England") ? "England" : list[0]); fillCities(); }
+(function () { const sel = document.getElementById("c-nat"), er = document.getElementById("c-era"); if (!sel) return;
+  sel.onchange = function () { if (COUNTRIES[sel.value] && !COUNTRIES[sel.value].eraNat) sel.dataset.pick = sel.value; fillCities(); };
+  if (er) { const prev = er.onchange; er.addEventListener("change", eraNatRebuild); } eraNatRebuild(); })();
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
  * or append as a parts file after the other parts.
