@@ -1479,12 +1479,14 @@ async function runPending() {
   if (S.age === 3 && !S.milestones.garden) { S.milestones.garden = 3; await showDecision("🏡 A Ball in the Garden", "You find a ball. What do you do?", [
     { label: "Kick it at the fence all afternoon", effect: () => { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); S.health = clamp(S.health + 2); addEvent("⚽ Garden Kicks", "You kicked the ball at the fence until it was dark."); } },
     { label: "Carry it everywhere, even to bed", effect: () => { S.happiness = clamp(S.happiness + 4); addEvent("⚽ Best Friend", "The ball sleeps next to you now."); } }]); }
-  if (S.age >= 4 && !S.discovered) { if (S.route === "street") await streetScene(); else await firstMatchScene(); updateHeader(); renderStats(); }
-  if (S.discovered && !S.position) { await choosePosition(); updateHeader(); }
-  if (S.age >= 4 && S.position && !S.idol) { await chooseIdol(); updateHeader(); renderStats(); }
-  if (S.age >= 5 && S.idol && !S.moment5) { await footballMoment(5); }
-  if (S.age >= 6 && S.idol && !S.moment6) { await footballMoment(6); }
-  if (S.age >= 7 && S.idol && !S.club) { await chooseClub(); updateHeader(); }
+  if (S.age < 8) {
+    if (S.age >= 4 && !S.discovered) { if (S.route === "street") await streetScene(); else await firstMatchScene(); updateHeader(); renderStats(); }
+    if (S.discovered && !S.position) { await choosePosition(); updateHeader(); }
+    if (S.age >= 4 && S.position && !S.idol) { await chooseIdol(); updateHeader(); renderStats(); }
+    if (S.age >= 5 && S.idol && !S.moment5) { await footballMoment(5); }
+    if (S.age >= 6 && S.idol && !S.moment6) { await footballMoment(6); }
+    if (S.age >= 7 && S.idol && !S.club) { await chooseClub(); updateHeader(); }
+  } else { if (S.age >= 5) S.moment5 = true; if (S.age >= 6) S.moment6 = true; }
   if (S.club && !S.pro && S.clubJoinAge < S.age) { await managerMoment(); }
   if (S.club && !S.pro && S.age >= 15) { await proContractCheck(); }
   if (S.pro) await transferCheck();
@@ -1637,12 +1639,14 @@ async function proContractCheck() {
 }
 function teamObjL(a) { const L = LEAGUES[a.league]; const t = L && L.teams.find(x => x.name === a.name); return t ? { ...t, league: a.league } : null; }
 function signPro(team) {
+  const firstPro = !S.pro && !S.proUnlockTold;
+  if (S.pro) S.proUnlockTold = true;
   S.pro = true; S.captain = false; S.proClub = { name: team.name, league: team.league }; S.club = team.name; S.clubJoinAge = Math.min(S.clubJoinAge ?? S.age, S.age);
   S.clubInfo = { type: "pro", manager: randomManager(), trust: 50 };
   S.people = S.people.filter(p => p.cat !== "club");
   S.people.push({ id: "m" + Date.now() % 100000, name: S.clubInfo.manager.name, role: "Coach", cat: "club", age: S.clubInfo.manager.age, closeness: 50, note: "First-team manager" });
   S.squad = makeSquad(team);
-  addEvent("✍️ Professional!", `You signed for ${team.name} in the ${LEAGUES[team.league].name}. Training is now unlocked.`);
+  if (firstPro) { addEvent("✍️ Professional!", `You signed for ${team.name} in the ${LEAGUES[team.league].name}. Training is now unlocked.`); S.proUnlockTold = true; }
   milestone("firstteam", "First-team debut contract.");
 }
 // ===== MATCHES =====
@@ -1774,6 +1778,7 @@ function migrateState(st, id) {
   s.template = s.idol;
   if (!Array.isArray(s.people) || !s.people.length) s.people = (st && st.relationships || []).map((r, i) => ({ id: "p" + i, name: r.name, role: r.type || "Friend", cat: /mother|father|brother|sister/i.test(r.type || "") ? "family" : "friends", age: 35, closeness: r.closeness || 60, note: "" }));
   if (s.age >= 5 && s.idol) s.moment5 = true; if (s.age >= 6 && s.idol) s.moment6 = true;
+  if (s.pro || (s.milestones && s.milestones.firstteam)) s.proUnlockTold = true;
   if (!Array.isArray(s.events)) s.events = [];
   return s;
 }
@@ -4576,7 +4581,7 @@ function bizName(T) { const sn = S.surname || S.name, c = S.city; const n = { ca
   const same = S.biz.list.filter(b => b.k === T.k).length; return same ? `${n} ${["", "II", "III", "IV", "V"][same] || same + 1}` : n; }
 function bizLockReason(T, noLoan) { if (S.age < 18) return "Age 18+"; if ((S.fame || 0) < T.fame) return `Needs fame ${T.fame} (you: ${S.fame || 0})`;
   if (S.money < T.price) { const kind = T.k === "fc" ? "club" : "business"; if (!noLoan && loanOffer(kind, T.price)) return null; const mx = loanTerms(kind, T.price).max; return `Needs ${money(T.price)} cash${mx > 0 ? ` (or ${money(T.price - mx)} with a loan)` : ""}`; } return null; }
-function buyBiz(k) { if (busyNow()) return; const T = bizT(k), lock = bizLockReason(T); if (lock) { toast("🔒 " + lock); return; }
+function buyBiz(k) { if (busyNow()) return; bizState(); const T = bizT(k), lock = bizLockReason(T); if (lock) { toast("🔒 " + lock); return; }
   let lo = null; if (S.money < T.price) { lo = loanOffer(k === "fc" ? "club" : "business", T.price); if (!lo || !confirmSafe(`Buy ${T.name} for ${money(T.price)} with a ${money(lo.amt)} ${LOAN_KINDS[lo.kind].n.toLowerCase()} (${(lo.rate * 100).toFixed(1)}%, ${lo.years} years, ${money(lo.pay)}/yr)?`)) return; }
   S.money -= T.price; const b = { id: nid(), k, name: bizName(T), lvl: 1, inv: 0, paid: T.price, since: S.age, mgr: { kind: "self", name: "You" }, hist: [], div: k === "fc" ? 4 : undefined }; b.value = bizValue(b); S.biz.list.push(b); S.biz.maxTier = Math.max(S.biz.maxTier, T.tier); if (lo) takeLoan(lo, b.id, b.name);
   bizLog(`${T.ic} You bought ${b.name} for ${money(T.price)}${lo ? ` (${money(lo.amt)} borrowed)` : ""}.`, `${T.ic} New business`); if (T.tier >= 4) S.news.unshift(`${S.name} buys ${b.name}.`); renderMoney("biz"); }
@@ -7524,6 +7529,18 @@ async function svCopy(id) { if (BUSY) return; const recs = svRecs(id); if (!recs
 // ---- UI ----
 let SV_PENDING = null;
 function svRow(r, i) { const s = r.state || {}, f = svInfo(s); return `<div class="sv-row"><div class="save-av">${(() => { try { return avatarSVG(s.avatar, false); } catch (e) { return ""; } })()}</div><div class="sv-i"><b>${esc(f.name)}</b><br><small>Age ${esc(f.age)} • ${esc(f.club)} • OVR ${esc(f.ovr)} • ${esc(f.era)}</small></div>${i}</div>`; }
+function svBakText() { try { return localStorage.getItem(SAVES_KEY + ".bak"); } catch (e) { return null; } }
+function svHasBak() { const t = svBakText(); if (t == null || t === "") return false; try { const o = JSON.parse(t); return (Array.isArray(o) && o.some(r => r && svShapeOk(r.state))) || !!(o && (o.saves || o.state || svShapeOk(o))); } catch (e) { return false; } }
+async function svRestoreBak() { if (BUSY) return; const t = svBakText(); if (!svHasBak()) { toast("No safety copy to restore yet"); return; }
+  const r = await svCheck(t); if (!r || !r.ok) return;
+  const p = document.getElementById("sv-prev"); if (p && !p.querySelector("#sv-bak-all")) p.insertAdjacentHTML("beforeend", `<button id="sv-bak-all" class="act-btn" style="margin-top:8px" onclick="svRestoreBakAll()">↩ Restore this safety copy (replace current careers)</button>`); }
+async function svRestoreBakAll() { if (BUSY || !SV_PENDING || !SV_PENDING.length) return; let go = false;
+  await showDecision("↩ Restore last safety copy?", "This replaces your current careers with the safety copy. Your current list is saved as the new safety copy.", [{ label: "Restore", effect: () => go = true }, { label: "Cancel" }]); if (!go) return;
+  const stamp = Date.now(), newList = SV_PENDING.map((r, i) => { const id = r.id || ("bak" + stamp.toString(36) + i); const state = JSON.parse(JSON.stringify(r.state)); state.id = id; return { id, updatedAt: r.updatedAt || stamp, state }; });
+  if (!svWrite(newList)) { svErr("Couldn't restore – your browser storage may be full. Nothing was changed."); return; }
+  toast("✅ Restored " + newList.length + " career" + (newList.length > 1 ? "s" : ""));
+  if (S.id && !newList.some(x => x.id === S.id)) { /* current in-memory career may no longer be in the list */ }
+  renderSaves(); }
 function renderSaves() { document.body.classList.remove("menu-open"); const c = setOv("Back up & restore"); backHandler = () => { document.getElementById("overlay").classList.remove("show"); renderSaveList(); document.body.classList.add("menu-open"); };
   let l = []; try { saveGame(); } catch (e) {} l = readSaves().sort((a, b) => b.updatedAt - a.updatedAt);
   c.innerHTML = card("💾 Back up", `<p style="font-size:12px;color:var(--muted)">Your careers live only in this browser. Save a backup file (or a code) somewhere safe – Files, Drive, notes or an email to yourself.</p>
@@ -7533,7 +7550,10 @@ function renderSaves() { document.body.classList.remove("menu-open"); const c = 
     card("📥 Restore", `<p style="font-size:12px;color:var(--muted)">Pick a backup file or paste a code. Nothing changes until you confirm.</p>
     <label class="act-btn sv-file">📂 Choose backup file<input id="sv-file" type="file" accept=".json,application/json,text/plain" onchange="svFilePicked(this)"></label>
     <textarea id="sv-paste" class="sv-ta" placeholder="…or paste a backup code here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button class="act-btn" id="sv-bak" onclick="svRestoreBak()"${svHasBak() ? "" : " disabled"}>↩ Restore last safety copy</button>
+    ${svHasBak() ? "" : "<p id=\"sv-bak-msg\" style=\"font-size:12px;color:var(--muted)\">No safety copy yet. One is saved when you import or replace a career.</p>"}
     <button class="act-btn" onclick="svCheck(document.getElementById('sv-paste').value)">🔍 Check code</button><div id="sv-prev"></div>`);
+  if (c) c.style.paddingBottom = "calc(24px + 56px + env(safe-area-inset-bottom, 0px))";
   c.scrollTop = 0; }
 function svFilePicked(inp) { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 25e6) { svErr("That file is too big to be a Football Life backup."); return; }
   const rd = new FileReader(); rd.onload = () => svCheck(String(rd.result || "")); rd.onerror = () => svErr("Couldn't read that file."); rd.readAsText(f); inp.value = ""; }
@@ -7543,6 +7563,7 @@ async function svCheck(txt) { const r = await svParse(txt); window.__svLast = r;
   if (p) p.innerHTML = `<p style="font-size:12px;margin:8px 0 4px">Found <b>${r.saves.length}</b> career${r.saves.length > 1 ? "s" : ""}${r.skipped ? ` (${r.skipped} damaged one${r.skipped > 1 ? "s" : ""} skipped)` : ""}:</p>` +
     r.saves.map((s, i) => { const ex = s.id && l.find(x => x.id === s.id); return svRow(s, `<div class="sv-acts"><button class="sv-b sv-in" onclick="svConfirm(${i},'new')">＋ New slot</button>${ex ? `<button class="sv-b sv-ow" onclick="svConfirm(${i},'overwrite')">⟳ Replace</button>` : ""}</div>`); }).join("") +
     (r.saves.length > 1 ? `<button class="act-btn" style="margin-top:6px" onclick="svImportAll()">＋ Import all as new slots</button>` : "");
+  if (p) { try { p.scrollIntoView({ block: "start", behavior: "smooth", inline: "nearest" }); } catch (e) {} }
   return r; }
 async function svConfirm(i, mode) { if (BUSY) return; const rec = SV_PENDING && SV_PENDING[i]; if (!rec) return; const f = svInfo(rec.state), l = readSaves(), ex = mode === "overwrite" && l.find(x => x.id === rec.id);
   let go = false; await showDecision(mode === "overwrite" ? "⟳ Replace a career?" : "📥 Import career?", "", [{ label: mode === "overwrite" ? "Replace it" : "Import", effect: () => go = true }, { label: "Cancel" }],
@@ -7565,6 +7586,7 @@ renderSaveList = function () { const r = _renderSaveListSV.apply(this, arguments
 .sv-b{flex:none;min-width:44px;height:40px;border-radius:10px;border:1px solid #2a3340;background:#1e252f;color:#fff;font-size:14px;margin-left:4px;padding:0 8px}.sv-acts{display:flex;flex-direction:column;gap:4px}.sv-in{background:#00e676;color:#000;border:none;font-weight:700}.sv-ow{color:#ffab40}
 .sv-ta{display:block;width:100%;box-sizing:border-box;min-height:84px;margin:8px 0;padding:10px;border-radius:10px;border:1px solid #2a3340;background:#1e252f;color:#fff;font-size:16px;font-family:monospace}
 .sv-file{position:relative;display:block;text-align:center;overflow:hidden}.sv-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#sv-prev{padding-bottom:calc(16px + 56px + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(16px + 56px + env(safe-area-inset-bottom,0px))}
 .sv-err{margin-top:8px;padding:10px;border-radius:10px;background:#3a1d1d;color:#ff8a80;font-size:13px}.save-exp{background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:12px;margin-right:4px}`; document.head.appendChild(st); })();
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
