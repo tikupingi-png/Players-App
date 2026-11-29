@@ -2,7 +2,7 @@
 // and the browser installs the new worker. HTML: network first (a returning online player always gets the new build), cache as the
 // offline fallback. Same-origin files (icons, posters, crests): cache first, cached when first used. Range requests (video) and
 // anything cross-origin or non-GET go straight to the network untouched.
-const STAMP = "e1ab3282ecc7", CACHE = "fl-" + STAMP;
+const STAMP = "9250f43800b2", CACHE = "fl-" + STAMP;
 const PRECACHE = ["./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png", "./icons/apple-touch-icon.png"];
 const INDEX = new URL("./index.html", self.registration.scope).href;
 self.addEventListener("install", e => {

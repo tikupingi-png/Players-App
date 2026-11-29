@@ -14,6 +14,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Football Life">
+<script>try{var flS=JSON.parse(localStorage.getItem("footballLifeSettings")||"{}"),flD=document.documentElement;flD.setAttribute("data-fs",/^(large|xl)$/.test(flS.text)?flS.text:"normal");if(flS.motion==="on"||(flS.motion!=="off"&&window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches))flD.classList.add("fl-rm");}catch(e){}</script>
+<style>
+html[data-fs="large"]{--fl-fs:1.15}html[data-fs="xl"]{--fl-fs:1.3}
+html[data-fs="large"] :is(#timeline,#overlay-content,#m-title,#m-text,#m-opts,#toast,#create-scroll),html[data-fs="xl"] :is(#timeline,#overlay-content,#m-title,#m-text,#m-opts,#toast,#create-scroll){zoom:var(--fl-fs)}
+html.fl-rm *,html.fl-rm *::before,html.fl-rm *::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+</style>
 <style>
   :root {
     --bg: #0e1116;
@@ -7558,11 +7564,11 @@ const svUnB64 = b => { const s = atob(b.replace(/\s+/g, "")), u = new Uint8Array
 const svCanZ = () => typeof CompressionStream === "function" && typeof Response === "function";
 async function svGzip(str) { const cs = new Blob([str]).stream().pipeThrough(new CompressionStream("gzip")); return new Uint8Array(await new Response(cs).arrayBuffer()); }
 async function svGunzip(u8) { if (typeof DecompressionStream !== "function") throw new Error("This backup is compressed and this browser can't unpack it – try the file on a newer browser."); const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip")); return await new Response(ds).text(); }
-function svPack(recs) { return { app: SV_APP, kind: "saves", v: SV_V, date: new Date().toISOString(), count: recs.length, saves: recs.map(r => ({ id: r.id, updatedAt: r.updatedAt || Date.now(), state: r.state })) }; }
+function svPack(recs, all) { const o = { app: SV_APP, kind: "saves", v: SV_V, date: new Date().toISOString(), count: recs.length, saves: recs.map(r => ({ id: r.id, updatedAt: r.updatedAt || Date.now(), state: r.state })) }; if (all && typeof flSettingsGet === "function") o.settings = flSettingsGet(); return o; } // all-careers backups carry the settings
 function svRecs(id) { try { saveGame(); } catch (e) {} const l = readSaves(); return id ? l.filter(x => x.id === id) : l; }
-async function svFileText(recs) { recs = Array.isArray(recs) ? recs : svRecs(recs); const js = JSON.stringify(svPack(recs)); if (js.length < SV_ZMIN || !svCanZ()) return js;
+async function svFileText(recs, all) { if (!Array.isArray(recs)) { all = !recs; recs = svRecs(recs); } const js = JSON.stringify(svPack(recs, all)); if (js.length < SV_ZMIN || !svCanZ()) return js;
   try { return JSON.stringify({ app: SV_APP, kind: "saves", v: SV_V, date: new Date().toISOString(), count: recs.length, z: "gzip-b64", data: svB64(await svGzip(js)) }); } catch (e) { return js; } }
-async function svCode(recs) { recs = Array.isArray(recs) ? recs : svRecs(recs); const js = JSON.stringify(svPack(recs)); if (js.length >= SV_ZMIN && svCanZ()) { try { return "FL1Z:" + svB64(await svGzip(js)); } catch (e) {} } return "FL1:" + svB64(new TextEncoder().encode(js)); }
+async function svCode(recs, all) { if (!Array.isArray(recs)) { all = !recs; recs = svRecs(recs); } const js = JSON.stringify(svPack(recs, all)); if (js.length >= SV_ZMIN && svCanZ()) { try { return "FL1Z:" + svB64(await svGzip(js)); } catch (e) {} } return "FL1:" + svB64(new TextEncoder().encode(js)); }
 // ---- parse + validate (never throws to the caller: returns {ok, saves} or {ok:false, err}) ----
 function svShapeOk(st) { return st && typeof st === "object" && !Array.isArray(st) && (typeof st.name === "string" || typeof st.firstName === "string") && Number.isFinite(+st.age) && +st.age >= 0 && +st.age < 120; }
 async function svParse(input) { try {
@@ -7581,7 +7587,7 @@ async function svParse(input) { try {
     else return { ok: false, err: "That isn't a Football Life backup." };
     const saves = list.filter(r => r && svShapeOk(r.state)).map(r => ({ id: typeof r.id === "string" && r.id ? r.id : null, updatedAt: +r.updatedAt || Date.now(), state: r.state }));
     if (!saves.length) return { ok: false, err: "No valid careers found in that backup." };
-    return { ok: true, saves, skipped: list.length - saves.length };
+    return { ok: true, saves, skipped: list.length - saves.length, settings: o && typeof o === "object" && !Array.isArray(o) && o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : null };
   } catch (e) { return { ok: false, err: "Couldn't read that backup (" + (e && e.message ? e.message : "unknown error") + ")." }; } }
 function svInfo(st) { const E = typeof ERAS !== "undefined" && st.era && ERAS[st.era]; return { name: st.name || st.firstName || "Player", age: st.age, club: st.club || "No club", ovr: st.ovr ?? "?", pos: st.position || "–", era: E ? (E.label || E.name || st.era) : st.era && st.era !== "present" ? st.era : "Present day" }; }
 // ---- write (all-or-nothing, with a backup of the old list) ----
@@ -7599,7 +7605,7 @@ function svImport(rec, mode) { // mode: "new" | "overwrite"; returns the slot id
 const svIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent || "") || (/Macintosh/.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
 function svFileName(recs, all) { const d = new Date().toISOString().slice(0, 10), n = all ? "all-careers" : String((recs[0] && recs[0].state && recs[0].state.name) || "career").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "career"; return `football-life-${n}-${d}.json`; }
 async function svDownload(id) { if (BUSY) return; const recs = svRecs(id); if (!recs.length) { toast("No careers to export yet"); return; }
-  try { const txt = await svFileText(recs), name = svFileName(recs, !id), blob = new Blob([txt], { type: "application/json" });
+  try { const txt = await svFileText(recs, !id), name = svFileName(recs, !id), blob = new Blob([txt], { type: "application/json" });
     if (typeof File === "function" && navigator.canShare && navigator.share) { try { const f = new File([blob], name, { type: "application/json" }); if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Football Life backup" }); toast("💾 Backup shared"); return; } } catch (e) { if (e && e.name === "AbortError") return; } }
     const url = URL.createObjectURL(blob);
     if (svIOS() && !("download" in document.createElement("a"))) window.open(url, "_blank");
@@ -7607,12 +7613,13 @@ async function svDownload(id) { if (BUSY) return; const recs = svRecs(id); if (!
     setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 60000); toast(`💾 Saved ${name}`);
   } catch (e) { toast("Export failed – try Copy code instead"); } }
 async function svCopy(id) { if (BUSY) return; const recs = svRecs(id); if (!recs.length) { toast("No careers to export yet"); return; }
-  let code; try { code = await svCode(recs); } catch (e) { toast("Couldn't make a code"); return; }
+  let code; try { code = await svCode(recs, !id); } catch (e) { toast("Couldn't make a code"); return; }
   window.__svLastCode = code;
   try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(code); toast(`📋 Code copied (${Math.round(code.length / 1024)} KB) – paste it somewhere safe`); return; } } catch (e) {}
   const box = document.getElementById("sv-codebox"); if (box) { box.value = code; box.style.display = "block"; box.focus(); box.select(); try { document.execCommand("copy"); toast("📋 Code copied"); } catch (e) { toast("Select the code and copy it"); } } }
 // ---- UI ----
-let SV_PENDING = null;
+let SV_PENDING = null, SV_PENDING_SET = null;
+function svApplySettings() { if (SV_PENDING_SET && typeof flSettingsSet === "function") { flSettingsSet(SV_PENDING_SET, true); toast("⚙️ Settings restored from the backup"); } }
 function svRow(r, i) { const s = r.state || {}, f = svInfo(s); return `<div class="sv-row"><div class="save-av">${(() => { try { return avatarSVG(s.avatar, false); } catch (e) { return ""; } })()}</div><div class="sv-i"><b>${esc(f.name)}</b><br><small>Age ${esc(f.age)} • ${esc(f.club)} • OVR ${esc(f.ovr)} • ${esc(f.era)}</small></div>${i}</div>`; }
 function svBakText() { try { return localStorage.getItem(SAVES_KEY + ".bak"); } catch (e) { return null; } }
 function svHasBak() { const t = svBakText(); if (t == null || t === "") return false; try { const o = JSON.parse(t); return (Array.isArray(o) && o.some(r => r && svShapeOk(r.state))) || !!(o && (o.saves || o.state || svShapeOk(o))); } catch (e) { return false; } }
@@ -7644,7 +7651,7 @@ function svFilePicked(inp) { const f = inp.files && inp.files[0]; if (!f) return
   const rd = new FileReader(); rd.onload = () => svCheck(String(rd.result || "")); rd.onerror = () => svErr("Couldn't read that file."); rd.readAsText(f); inp.value = ""; }
 function svErr(msg) { const p = document.getElementById("sv-prev"); if (p) p.innerHTML = `<div class="sv-err">⚠️ ${esc(msg)}</div>`; toast("⚠️ " + msg); }
 async function svCheck(txt) { const r = await svParse(txt); window.__svLast = r; if (!r.ok) { SV_PENDING = null; svErr(r.err); return r; }
-  SV_PENDING = r.saves; const l = readSaves(), p = document.getElementById("sv-prev");
+  SV_PENDING = r.saves; SV_PENDING_SET = r.settings || null; const l = readSaves(), p = document.getElementById("sv-prev");
   if (p) p.innerHTML = `<p style="font-size:12px;margin:8px 0 4px">Found <b>${r.saves.length}</b> career${r.saves.length > 1 ? "s" : ""}${r.skipped ? ` (${r.skipped} damaged one${r.skipped > 1 ? "s" : ""} skipped)` : ""}:</p>` +
     r.saves.map((s, i) => { const ex = s.id && l.find(x => x.id === s.id); return svRow(s, `<div class="sv-acts"><button class="sv-b sv-in" onclick="svConfirm(${i},'new')">＋ New slot</button>${ex ? `<button class="sv-b sv-ow" onclick="svConfirm(${i},'overwrite')">⟳ Replace</button>` : ""}</div>`); }).join("") +
     (r.saves.length > 1 ? `<button class="act-btn" style="margin-top:6px" onclick="svImportAll()">＋ Import all as new slots</button>` : "");
@@ -7654,13 +7661,13 @@ async function svConfirm(i, mode) { if (BUSY) return; const rec = SV_PENDING && 
   let go = false; await showDecision(mode === "overwrite" ? "⟳ Replace a career?" : "📥 Import career?", "", [{ label: mode === "overwrite" ? "Replace it" : "Import", effect: () => go = true }, { label: "Cancel" }],
     { html: `<p style="font-size:13px"><b>${esc(f.name)}</b> • age ${esc(f.age)} • ${esc(f.club)} • OVR ${esc(f.ovr)} • ${esc(f.era)}</p>${ex ? `<p style="font-size:12px;color:#ff8a80;margin-top:6px">This replaces your saved career <b>${esc((ex.state || {}).name || "Player")}</b> (age ${esc((ex.state || {}).age ?? "?")}). A copy of your old saves is kept as a safety net.</p>` : `<p style="font-size:12px;color:var(--muted);margin-top:6px">It goes into a new slot – your other careers aren't touched.</p>`}` });
   if (!go) return; const cur = ex && rec.id === S.id; const id = svImport(rec, mode); if (!id) { svErr("Couldn't save – your browser storage may be full. Nothing was changed."); return; }
-  toast("✅ Imported " + f.name);
+  toast("✅ Imported " + f.name); svApplySettings();
   if (cur) { S.id = null; S.started = false; loadCareer(id); return; } // the open career was replaced: load the imported one (without saving the old one over it)
   await showDecision("✅ Career imported", `${f.name} is in your careers list.`, [{ label: "▶ Play it now", effect: () => { window.__svPlay = id; } }, { label: "Stay here" }]);
   if (window.__svPlay === id) { window.__svPlay = null; loadCareer(id); } else renderSaves(); }
 async function svImportAll() { if (BUSY || !SV_PENDING) return; let go = false; const n = SV_PENDING.length;
   await showDecision("📥 Import all?", `Add ${n} careers as new slots. Your current careers aren't touched.`, [{ label: "Import all", effect: () => go = true }, { label: "Cancel" }]); if (!go) return;
-  let ok = 0; for (const r of SV_PENDING) if (svImport(r, "new")) ok++; toast(`✅ Imported ${ok}/${n}`); renderSaves(); }
+  let ok = 0; for (const r of SV_PENDING) if (svImport(r, "new")) ok++; toast(`✅ Imported ${ok}/${n}`); if (ok) svApplySettings(); renderSaves(); }
 // hooks: a "Back up / restore" button in Careers & saves, an export icon on each slot
 (function () { try { const host = document.querySelector("#menu-panel .menu-actions"); if (host && !document.getElementById("menu-backup")) { const b = document.createElement("button"); b.id = "menu-backup"; b.type = "button"; b.textContent = "💾 Back up / restore"; b.onclick = () => { if (!BUSY) renderSaves(); }; host.insertBefore(b, host.firstChild); } } catch (e) {} })();
 const _renderSaveListSV = renderSaveList;
@@ -7757,6 +7764,7 @@ renderSaveList = function () { const r = _renderSaveListSV.apply(this, arguments
       let done = false, ov = null, vRef = null;
       const finish = () => { if (done) return; done = true; try { vRef && vRef.pause(); } catch (e) {} try { ov && ov.remove(); } catch (e) {} res(); };
       try {
+        if (typeof flAnimSkip === "function" && flAnimSkip()) { try { toast(({ debut: "⚽ Your professional debut!", "first-goal": "⚽ Your first professional goal!", "trophy-lift": "🏆 " + (cup || "Trophy") + "!", "ballon-dor": "🏆 You won the Ballon d'Or!", "transfer-signing": "✍️ Welcome to your new club!" })[slug] || "🎉"); } catch (e) {} try { (window.CM_LOG_SKIP = window.CM_LOG_SKIP || []).push(slug); } catch (e) {} finish(); return; }
         if (isTest() || typeof document === "undefined" || !document.body) { finish(); return; }
         cmCss();
         const port = isPort(), base = CM_DIR + slug + "/" + slug, tag = port ? "-portrait" : "";
@@ -8035,6 +8043,9 @@ if (typeof lyMore === "function") { const _lyMoreHF = lyMore; lyMore = function 
 // The last-seen version lives in its own localStorage key, never inside the career saves. A fresh install (no saves) just stores the
 // newest version and is never shown it. Players with saves see it once, after boot has settled (no modal, overlay, video or busy action).
 const WHATS_NEW = [
+  { v: "2026.11.29d", date: "29 Nov 2026", items: [
+    "⚙️ <b>Settings</b> in More: bigger text, career animations on or off, reduced motion, and a <i>Back up now</i> button. Your settings travel with an all-careers backup."
+  ] },
   { v: "2026.11.29c", date: "29 Nov 2026", items: [
     "📲 <b>Add to Home Screen</b> to play full-screen, even offline. On iPhone: open the game in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. The Home Screen app keeps its own saves, so back up your careers in <i>Careers &amp; saves</i> first and restore them there.",
     "🔧 <b>Fixes:</b> a senior cup win now plays its trophy video even if you won a youth cup with the same name. The nephew or niece you see is the one you continue as. A God Mode death has its own cause, with no false health warning. Defenders' clean sheets are never under-counted, Career Stats and the Hall of Fame count every trophy, and the tab bar highlights More when this screen opens by itself."
@@ -8074,10 +8085,47 @@ if (typeof lyMore === "function") { const _lyMoreNW = lyMore; lyMore = function 
 .nw-list li{font-size:14px;line-height:1.45;padding:9px 0;border-top:1px solid var(--border,#2a3342)}.nw-list li:first-child{border-top:0;padding-top:2px}
 .nw-ver{text-align:center;font-size:12px;color:var(--muted);margin:10px 0 calc(24px + env(safe-area-inset-bottom,0px))}
 .nw-tile .nw-tv{font-size:9.5px;font-weight:600;color:var(--muted,#8a94a6);line-height:1}`; document.head.appendChild(s); })();
+// ===== P4settings: More › Settings – text size, career animations, reduced motion, Back up now =====
+// Stored in its own localStorage key (never inside a career save). Applied before first paint by the tiny script in head.html
+// (same key, same classes), and again here so changes apply live. All-careers backups carry the settings; importing from such a
+// backup restores them (p4_saves); single-career backups never touch them.
+const SET_KEY = "footballLifeSettings", SET_DEF = { text: "normal", anim: true, motion: "system" };
+const SET_TEXT = [["normal", "Normal", 1], ["large", "Large", 1.15], ["xl", "Extra large", 1.3]], SET_MOTION = [["system", "System"], ["on", "On"], ["off", "Off"]];
+function setClean(o) { o = o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  return { text: SET_TEXT.some(t => t[0] === o.text) ? o.text : SET_DEF.text, anim: o.anim === false ? false : true, motion: SET_MOTION.some(t => t[0] === o.motion) ? o.motion : SET_DEF.motion }; }
+function flSettingsGet() { try { return setClean(JSON.parse(localStorage.getItem(SET_KEY) || "{}")); } catch (e) { return setClean({}); } }
+function setSysReduce() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+function flReducedMotion(s) { s = s || flSettingsGet(); return s.motion === "on" || (s.motion === "system" && setSysReduce()); }
+function flAnimSkip() { const s = flSettingsGet(); return !s.anim || flReducedMotion(s); } // career clips / celebrations are skipped (text still shown)
+function setApply(s) { s = s || flSettingsGet(); const d = document.documentElement; d.setAttribute("data-fs", s.text); d.classList.toggle("fl-rm", flReducedMotion(s)); }
+function flSettingsSet(patch, quiet) { const s = setClean(Object.assign(flSettingsGet(), patch || {})); try { localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch (e) {} setApply(s); if (!quiet && document.getElementById("set-wrap")) renderSettings(); return s; }
+function settingsHtml() { const s = flSettingsGet(), seg = (key, opts, cur) => `<div class="set-seg">${opts.map(([k, l]) => `<button type="button" class="${String(cur) === String(k) ? "on" : ""}" onclick="flSettingsSet({${key}:${typeof k === "string" ? `'${k}'` : k}})">${l}</button>`).join("")}</div>`;
+  return `<div id="set-wrap">` +
+    card("🔠 Text size", `<p class="set-p">Makes the text and buttons on your timeline, screens and pop-ups bigger.</p>${seg("text", SET_TEXT, s.text)}`) +
+    card("🎬 Career animations", `<p class="set-p">Videos for your debut, first goal, trophies, Ballon d'Or and transfers, and weapon awakenings. When off you still get the message.</p>${seg("anim", [[true, "On"], [false, "Off"]], s.anim)}`) +
+    card("🌀 Reduced motion", `<p class="set-p">Turns off moving effects and skips the videos. <i>System</i> follows your phone's setting (now ${setSysReduce() ? "on" : "off"}).</p>${seg("motion", SET_MOTION, s.motion)}`) +
+    card("💾 Back up", `<p class="set-p">Save all your careers (and these settings) to a file you keep safe.</p><button type="button" class="act-btn" id="set-backup" onclick="setBackupNow()">💾 Back up now</button><button type="button" class="act-btn set-sub" onclick="if(!BUSY)renderSaves()">More backup &amp; restore options</button>`) +
+    `<button type="button" class="act-btn set-sub" onclick="setMoreOptions()">☰ More options</button></div>`; }
+function renderSettings() { const c = setOv("Settings"); const y = document.getElementById("set-wrap") ? c.scrollTop : 0; c.innerHTML = settingsHtml(); c.scrollTop = y; }
+function setOpenMore() { if (typeof lyBlocked === "function" && lyBlocked()) return; if (typeof lyMore === "function") lyMore(false); renderSettings(); if (typeof lySetTab === "function") lySetTab("more"); }
+function setMoreOptions() { if (typeof openScreen === "function") openScreen("more"); if (typeof lySetTab === "function") lySetTab("more"); }
+function setBackupNow() { if (typeof BUSY !== "undefined" && BUSY) return; if (typeof svDownload === "function") return svDownload(); } // the existing all-careers export
+// More: the old "Settings & more" tile becomes ⚙️ Settings (the old screen stays one tap away under "More options")
+if (typeof lyMore === "function") { const _lyMoreSET = lyMore; lyMore = function (open) { const r = _lyMoreSET.apply(this, arguments);
+  try { const b = open && document.querySelector("#ly-tiles .ly-tile[onclick=\"lyMoreGo('moreall')\"]"); if (b) { b.setAttribute("onclick", "setOpenMore()"); b.classList.add("set-tile"); b.innerHTML = '<span class="ic">⚙️</span><span>Settings</span>'; } } catch (e) {} return r; }; }
+// weapon awakenings count as a celebration: skipped like the clips, the caption still shows
+if (typeof window.weaponAwakening === "function") { const _waSET = window.weaponAwakening; window.weaponAwakening = function (name, maxed) {
+  if (flAnimSkip()) { try { toast(`👁️ ${maxed ? "Weapon mastered" : "Weapon awakened"}: ${name || "Signature weapon"}`); } catch (e) {} return Promise.resolve(); } return _waSET.apply(this, arguments); }; }
+(function () { setApply();
+  try { const mq = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)"); if (mq) { const f = () => { setApply(); if (document.getElementById("set-wrap")) renderSettings(); }; mq.addEventListener ? mq.addEventListener("change", f) : mq.addListener && mq.addListener(f); } } catch (e) {}
+  const s = document.createElement("style"); s.textContent = `.set-p{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.set-seg{display:flex;gap:6px}.set-seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border,#2a3342);background:var(--surface,#151b26);color:var(--text);font-weight:700;font-size:13px;padding:4px}
+.set-seg button.on{background:var(--accent,#00e676);color:#000;border-color:transparent}.act-btn.set-sub{background:var(--surface,#151b26);color:var(--text);border:1px solid var(--border,#2a3342);margin-top:8px}
+#set-wrap{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}`; document.head.appendChild(s); })();
 // ===== P4pwa: installable app + offline play (service worker sw.js, built with the same stamp as this page) =====
 // The worker only takes over after this page has loaded, so it never slows the start. When a new worker takes control while this
 // page is an older build, the page reloads once, only when the game is idle and right after a save, and never twice for one build.
-const FL_BUILD = "e1ab3282ecc7";
+const FL_BUILD = "9250f43800b2";
 (function () {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   const idle = () => { try { return !(typeof BUSY !== "undefined" && BUSY) && !document.getElementById("modal").classList.contains("show") && !document.getElementById("cm-ov"); } catch (e) { return false; } };
