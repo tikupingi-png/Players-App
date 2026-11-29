@@ -2144,6 +2144,7 @@ async function playGame(g, sim) {
   // cup / europe elimination
   if (g.comp === "cup" && !won) { sea.cupOut = g.round; sea.games.filter(x => x.comp === "cup" && !x.res).forEach(x => x.cancelled = true); }
   if (g.comp === "cup" && won && g.round === "Final") sea.cupWon = true;
+  if (typeof cmAfterMatch === "function") await cmAfterMatch(g);
   addEvent(`${res.out === "W" ? "✅" : res.out === "D" ? "➖" : "❌"} ${g.h} ${res.hg}–${res.ag} ${g.a}`, `${compTxt}. ${res.played ? `Rating ${res.rating}${res.goals ? ` • ${res.goals} goal${res.goals > 1 ? "s" : ""}` : ""}${res.assists ? ` • ${res.assists} assist${res.assists > 1 ? "s" : ""}` : ""}` : res.note}.`);
   if (!sim) await matchSummary(g);
 }
@@ -2220,6 +2221,7 @@ async function finishSeason(silent) {
   S.awards = (S.awards || []).concat(awards.map(a => `${a} (Age ${sea.age})`));
   addEvent(`📊 ${seasonLabel(sea.year)} finished`, `${me}: ${ordinal(pos)} place. ${s.apps} apps, ${s.goals} goals, ${s.assists} assists, avg ${avg.toFixed(2)}, OVR ${S.ovr}.${trophies.length ? " 🏆 " + trophies.map(t => t.name).join(", ") : ""}${awards.length ? " • " + awards.join(", ") : ""}`);
   if (pro && s.goals) S.news.unshift(`${S.name} ends the Age ${sea.age} season with ${s.goals} goals for ${me}.`);
+  if (typeof cmSeasonTrophies === "function") await cmSeasonTrophies((trophies || []).map(t => t.name));
   if (!silent) await showSeasonReview(review, true);
 }
 function reviewHtml(v) {
@@ -6782,7 +6784,7 @@ migrateOld();
   const l = readSaves().sort((a, b) => b.updatedAt - a.updatedAt);
   renderStats(); renderTimeline();
   if (l.length) loadCareer(l[0].id); else { document.getElementById("create-screen").classList.remove("hide"); updateHeader(); }
-})();
+})()
 /* KING NOTES: signature weapons and career controls */
 var KING_UNLOCK_SP=3;
 (function(){
@@ -7588,6 +7590,196 @@ renderSaveList = function () { const r = _renderSaveListSV.apply(this, arguments
 .sv-file{position:relative;display:block;text-align:center;overflow:hidden}.sv-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 #sv-prev{padding-bottom:calc(16px + 56px + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(16px + 56px + env(safe-area-inset-bottom,0px))}
 .sv-err{margin-top:8px;padding:10px;border-radius:10px;background:#3a1d1d;color:#ff8a80;font-size:13px}.save-exp{background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:12px;margin-right:4px}`; document.head.appendChild(st); })();
+// ===== Career-moment animations (Lum) =====
+// Approved slugs only: debut, first-goal, trophy-lift, ballon-dor, transfer-signing.
+// Files live at assets/moments/<slug>/ (16:9 + portrait mp4/webp). Lazy: poster first, no preload.
+// Once per career, persisted on S.cmMoments. trophy-lift is once per distinct cup name.
+// Old saves that already passed a milestone are marked shown and never replayed.
+(function () {
+  const CM_DIR = "assets/moments/";
+  const CM_OK = { debut: 1, "first-goal": 1, "trophy-lift": 1, "ballon-dor": 1, "transfer-signing": 1 };
+  const isTest = () => { try { return /jsdom/i.test((navigator && navigator.userAgent) || ""); } catch (e) { return false; } };
+  const isPort = () => { try { return window.innerHeight > window.innerWidth || (window.matchMedia && window.matchMedia("(orientation: portrait)").matches); } catch (e) { return false; } };
+
+  function cmState() { if (typeof S === "undefined" || !S) return { shown: {}, trophies: {} }; if (!S.cmMoments) S.cmMoments = { shown: {}, trophies: {} }; const st = S.cmMoments; st.shown = st.shown || {}; st.trophies = st.trophies || {}; return st; }
+
+  function cmIsProSeason(s) {
+    if (!s) return false;
+    if (s.review && s.review.league && typeof LEAGUES === "object") { try { return Object.values(LEAGUES).some(L => L.name === s.review.league || L.key === s.review.league); } catch (e) {} }
+    if (s.half && s.club && typeof teamObj === "function") { try { return !!teamObj(s.club); } catch (e) {} }
+    return false;
+  }
+  function cmProGoals() {
+    let n = 0;
+    (S.seasons || []).forEach(s => { if (s.goals && cmIsProSeason(s)) n += s.goals; });
+    if (S.pro && S.season && !S.season.done && S.season.st) n += S.season.st.goals || 0;
+    return n;
+  }
+  // Wins already on the save, excluding the row just written by this trigger (current season after
+  // finishSeason, or the last intl trophy after a tournament). Mid-season cup finals have not been
+  // written yet, so any existing count means an old-save / earlier win.
+  function cmWonCupBefore(name, skipLastIntl) {
+    const sea = S.season; let n = 0;
+    (S.seasons || []).forEach(s => {
+      if (sea && sea.done && s.year === sea.year && s.age === sea.age && !s.half) return;
+      (s.trophies || []).forEach(t => { if ((typeof t === "string" ? t : t && t.name) === name) n++; });
+    });
+    const list = S.intlTrophies || [];
+    const end = skipLastIntl && list.length ? list.length - 1 : list.length;
+    for (let i = 0; i < end; i++) if (list[i] && list[i].name === name) n++;
+    return n > 0;
+  }
+
+  // Returns true if this firing should play (and marks it shown). False = already done or legacy.
+  function cmClaim(slug, cup) {
+    if (!CM_OK[slug] || typeof S === "undefined" || !S) return false;
+    const st = cmState();
+    if (slug === "trophy-lift") {
+      const name = String(cup || "").trim();
+      if (!name || st.trophies[name]) return false;
+      if (cmWonCupBefore(name, cmSkipLastIntl)) { st.trophies[name] = 1; return false; }
+      st.trophies[name] = 1; return true;
+    }
+    if (st.shown[slug]) return false;
+    if (slug === "debut" && (S.stats && (S.stats.proApps || 0) > 1)) { st.shown[slug] = 1; return false; }
+    if (slug === "first-goal" && (cmProGoals() - (cmMatchGoals || 0)) > 0) { st.shown[slug] = 1; return false; }
+    if (slug === "ballon-dor") { const n = (S.bdTrophies || []).filter(t => /Ballon/.test(String(t.type || t))).length; if ((!cmJustWonBallon && n >= 1) || (cmJustWonBallon && n > 1)) { st.shown[slug] = 1; return false; } }
+    if (slug === "transfer-signing" && (S.myMoves || []).filter(m => m && m.kind !== "renewal").length > 1) { st.shown[slug] = 1; return false; }
+    st.shown[slug] = 1; return true;
+  }
+
+  function cmCss() {
+    if (document.getElementById("cm-css")) return;
+    const s = document.createElement("style"); s.id = "cm-css";
+    s.textContent = "#cm-ov{position:fixed;inset:0;z-index:100000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;animation:cmFade .2s ease-out}" +
+      "#cm-ov .cm-poster,#cm-ov video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}" +
+      "#cm-ov video{z-index:2;opacity:0;transition:opacity .3s}#cm-ov video.cm-on{opacity:1}" +
+      "#cm-ov .cm-cup{position:absolute;left:12px;right:12px;bottom:16vh;z-index:4;text-align:center;color:#ffd54a;font-weight:900;letter-spacing:.08em;text-transform:uppercase;font-size:clamp(18px,6vw,36px);line-height:1.15;text-shadow:0 0 14px rgba(255,190,40,.85),0 2px 8px #000;pointer-events:none}" +
+      "#cm-ov .cm-skip{position:absolute;bottom:18px;right:18px;z-index:4;color:#888;font-size:11px;letter-spacing:.08em}" +
+      "@keyframes cmFade{from{opacity:0}to{opacity:1}}";
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  function cmPlayOverlay(slug, cup) {
+    return new Promise(res => {
+      let done = false, ov = null, vRef = null;
+      const finish = () => { if (done) return; done = true; try { vRef && vRef.pause(); } catch (e) {} try { ov && ov.remove(); } catch (e) {} res(); };
+      try {
+        if (isTest() || typeof document === "undefined" || !document.body) { finish(); return; }
+        cmCss();
+        const port = isPort(), base = CM_DIR + slug + "/" + slug, tag = port ? "-portrait" : "";
+        const poster = base + tag + "-poster.webp", src = base + tag + ".mp4";
+        ov = document.createElement("div"); ov.id = "cm-ov";
+        const img = document.createElement("img"); img.className = "cm-poster"; img.alt = ""; img.src = poster;
+        const skip = document.createElement("div"); skip.className = "cm-skip"; skip.textContent = "tap to skip";
+        ov.appendChild(img); ov.appendChild(skip);
+        if (slug === "trophy-lift" && cup) { const cap = document.createElement("div"); cap.className = "cm-cup"; cap.textContent = cup; ov.appendChild(cap); }
+        ov.addEventListener("click", finish);
+        document.body.appendChild(ov);
+        setTimeout(finish, 8000);
+        const v = document.createElement("video");
+        const ok = typeof v.canPlayType === "function" && v.canPlayType("video/mp4");
+        if (!ok) { setTimeout(finish, 400); return; }
+        v.muted = true; v.setAttribute("muted", ""); v.defaultMuted = true;
+        v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+        v.autoplay = true; v.preload = "none"; v.setAttribute("preload", "none");
+        v.poster = poster; vRef = v;
+        let started = false;
+        v.onerror = () => finish();
+        v.onended = () => setTimeout(finish, 500);
+        v.onplaying = () => { if (started) return; started = true; try { v.classList.add("cm-on"); } catch (e) {} };
+        ov.insertBefore(v, ov.firstChild);
+        v.src = src;
+        try { const p = v.play(); if (p && p.catch) p.catch(() => { if (!started) setTimeout(finish, 200); }); } catch (e) { setTimeout(finish, 200); }
+        setTimeout(() => { if (!done && !started) finish(); }, 4000);
+      } catch (e) { finish(); }
+    });
+  }
+
+  let cmMatchGoals = 0, cmSkipLastIntl = false, cmJustWonBallon = false, cmBusy = Promise.resolve();
+
+  async function playCareerMoment(slug, cup) {
+    const played = cmClaim(slug, cup);
+    try { (window.CM_LOG = window.CM_LOG || []).push({ slug, cup: cup || null, played: !!played }); } catch (e) {}
+    if (!played) return;
+    const run = () => cmPlayOverlay(slug, cup);
+    const p = cmBusy.then(run, run);
+    cmBusy = p.then(() => {}, () => {});
+    return p;
+  }
+  window.playCareerMoment = playCareerMoment;
+
+  function cmCupTitle(g) {
+    try { if (g && g.comp === "euro" && typeof COMPS === "object" && COMPS[g.ec] && COMPS[g.ec].name) return COMPS[g.ec].name; } catch (e) {}
+    try { if (typeof cupName === "function") { const n = cupName(); if (n) return n; } } catch (e) {}
+    return (g && (g.label || g.round)) || "Trophy";
+  }
+
+  // ---- match hook (called from features.js after stats, before the match summary) ----
+  window.cmAfterMatch = async function (g) {
+    try {
+      const res = g && g.res, sea = typeof S !== "undefined" && S && S.season;
+      if (!res || !res.played || !S.pro) return;
+      cmMatchGoals = res.goals || 0;
+      if ((S.stats.proApps || 0) === 1) await playCareerMoment("debut");
+      if (res.goals > 0) await playCareerMoment("first-goal");
+      cmMatchGoals = 0;
+      const won = res.out === "W";
+      if (g.comp === "cup" && won && g.round === "Final") await playCareerMoment("trophy-lift", cmCupTitle(g));
+      if (g.comp === "euro" && won && g.round === "Final") await playCareerMoment("trophy-lift", cmCupTitle(g));
+    } catch (e) { cmMatchGoals = 0; }
+  };
+
+  // ---- season-end trophies (league title and any cup not already shown mid-season) ----
+  window.cmSeasonTrophies = async function (names) {
+    try { for (const n of (names || [])) { if (n) await playCareerMoment("trophy-lift", n); } } catch (e) {}
+  };
+
+  // ---- wraps: transfer, Ballon d'Or, senior international trophies (avoid editing those parts) ----
+  if (typeof executeMove === "function") {
+    const _executeMoveCM = executeMove;
+    executeMove = async function (o, c) {
+      const r = await _executeMoveCM.apply(this, arguments);
+      try { if (o && o.kind !== "renewal") await playCareerMoment("transfer-signing"); } catch (e) {}
+      return r;
+    };
+  }
+  if (typeof awardsBefore === "function") {
+    const _awardsBeforeCM = awardsBefore;
+    awardsBefore = async function (g, sim) {
+      const had = (typeof S !== "undefined" && S && (S.bdTrophies || []).some(t => /Ballon/.test(String(t.type || t))));
+      const r = await _awardsBeforeCM.apply(this, arguments);
+      try {
+        const has = (S.bdTrophies || []).some(t => /Ballon/.test(String(t.type || t)));
+        if (has && !had) { cmJustWonBallon = true; try { await playCareerMoment("ballon-dor"); } finally { cmJustWonBallon = false; } }
+        else if (had) cmState().shown["ballon-dor"] = 1;
+      } catch (e) {}
+      return r;
+    };
+  }
+  if (typeof liveTournament === "function") {
+    const _liveTournamentCM = liveTournament;
+    liveTournament = async function (t, T, cu) {
+      const r = await _liveTournamentCM.apply(this, arguments);
+      try {
+        const last = (S.intlTrophies || [])[(S.intlTrophies || []).length - 1];
+        if (last && last.year === T && last.name === (t && t.name) && !last.youth) { cmSkipLastIntl = true; try { await playCareerMoment("trophy-lift", t.name); } finally { cmSkipLastIntl = false; } }
+      } catch (e) {}
+      return r;
+    };
+  }
+  if (typeof liveNLFinals === "function") {
+    const _liveNLFinalsCM = liveNLFinals;
+    liveNLFinals = async function (E, cu, T) {
+      const r = await _liveNLFinalsCM.apply(this, arguments);
+      try {
+        const last = (S.intlTrophies || [])[(S.intlTrophies || []).length - 1];
+        if (last && last.year === T && last.name === "UEFA Nations League") { cmSkipLastIntl = true; try { await playCareerMoment("trophy-lift", "UEFA Nations League"); } finally { cmSkipLastIntl = false; } }
+      } catch (e) {}
+      return r;
+    };
+  }
+})();
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
  * or append as a parts file after the other parts.
