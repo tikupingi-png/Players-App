@@ -272,8 +272,7 @@
 .god-toggle span{flex:1;line-height:1.35}
 </style>
 </head>
-<style>#overlay-header{padding-left:64px}</style>
-<style>
+<style>#overlay-header{padding-left:64px}</style><style>
 #tabs { gap: 0; }
 .tab { min-width: 0; flex: 1; font-size: 9px; padding: 5px 0; }
 .tab span.icon { font-size: 16px; }
@@ -440,8 +439,8 @@ body:has(#create-screen:not(.hide)) #menu-btn, body.creating #menu-btn { display
 /* Cum play-through: 9 tabs were squeezed to ~40px on 360px phones. Calendar and Skill tree live on the home quick strip, so they leave the bottom bar (7 tabs ≈ 51px). */
 #tabs .tab[data-s="calendar"], #tabs .tab[data-s="training"] { display: none; }
 #tabs .tab { font-size: 10px; letter-spacing: 0; }
-</style>
-<body>
+
+</style><body>
 <button id="menu-btn" aria-label="Menu"><span></span><span></span><span></span></button>
 <div id="menu-shade"></div>
 <div id="menu-panel">
@@ -924,8 +923,8 @@ const MATCH_DECISIONS = [
 // ===== PLAYER_DB integration: authoritative league lineups for this season =====
 const DB_YEAR = 2026;
 const DB_ANCHOR_AGE = 16; // real squads are 'today' when your player turns 16; they age (and retire ~34-38) from then on. Set 0 to start the clock at birth.
-const FIFA_NAT = { ENG: "England", ESP: "Spain", SPA: "Spain", FRA: "France", GER: "Germany", ITA: "Italy", POR: "Portugal", NED: "Netherlands", BEL: "Belgium", BRA: "Brazil", ARG: "Argentina", USA: "United States", ECU: "Ecuador", NOR: "Norway", SWE: "Sweden", GRE: "Greece", JPN: "Japan", JAP: "Japan", POL: "Poland", SCO: "Scotland", SEN: "Senegal", COD: "DR Congo", DRC: "DR Congo", SUI: "Switzerland", SRB: "Serbia", SER: "Serbia", MEX: "Mexico", WAL: "Wales", MAR: "Morocco", MOR: "Morocco", HUN: "Hungary", CAN: "Canada", URU: "Uruguay", IRL: "Republic of Ireland", JAM: "Jamaica", UKR: "Ukraine", DEN: "Denmark", BFA: "Burkina Faso", ISL: "Iceland", MLI: "Mali", KOR: "South Korea", AUT: "Austria", NGA: "Nigeria", NGR: "Nigeria", ALG: "Algeria", GHA: "Ghana", TUR: "Turkey", PAR: "Paraguay", CIV: "Ivory Coast", CRO: "Croatia", GUI: "Guinea", COL: "Colombia", CHI: "Chile", CHL: "Chile", NIR: "Northern Ireland", AUS: "Australia", ALB: "Albania", BIH: "Bosnia and Herzegovina", SVN: "Slovenia", SLO: "Slovenia", GEO: "Georgia", CZE: "Czech Republic", UZB: "Uzbekistan", CMR: "Cameroon", NZL: "New Zealand", EGY: "Egypt", SVK: "Slovakia", FIN: "Finland", ROU: "Romania", ROM: "Romania", VEN: "Venezuela", TUN: "Tunisia", PER: "Peru", RSA: "South Africa", BOL: "Bolivia", KSA: "Saudi Arabia", IRN: "Iran", CHN: "China", CRC: "Costa Rica", HON: "Honduras", PAN: "Panama", CPV: "Cape Verde" };
-const natName = c => { const k = (typeof NAT_ALIAS !== "undefined" && NAT_ALIAS[c]) || c; return FIFA_NAT[k] || FIFA_NAT[c] || (typeof NATIONS_DB !== "undefined" && NATIONS_DB[k] && NATIONS_DB[k].name) || c || "—"; };
+const FIFA_NAT = { ENG: "England", ESP: "Spain", SPA: "Spain", FRA: "France", GER: "Germany", ITA: "Italy", POR: "Portugal", NED: "Netherlands", BEL: "Belgium", BRA: "Brazil", ARG: "Argentina", USA: "United States", ECU: "Ecuador", NOR: "Norway", SWE: "Sweden", GRE: "Greece", JPN: "Japan", JAP: "Japan", POL: "Poland", SCO: "Scotland", SEN: "Senegal", COD: "DR Congo", DRC: "DR Congo", SUI: "Switzerland", SRB: "Serbia", SER: "Serbia", MEX: "Mexico", WAL: "Wales", MAR: "Morocco", MOR: "Morocco", HUN: "Hungary", CAN: "Canada", URU: "Uruguay", IRL: "Republic of Ireland", JAM: "Jamaica", UKR: "Ukraine", DEN: "Denmark", BFA: "Burkina Faso", ISL: "Iceland", MLI: "Mali", KOR: "South Korea", AUT: "Austria", NGA: "Nigeria", NGR: "Nigeria", ALG: "Algeria", GHA: "Ghana", TUR: "Turkey", PAR: "Paraguay", CIV: "Ivory Coast", CRO: "Croatia", GUI: "Guinea", COL: "Colombia", CHI: "Chile", CHL: "Chile", NIR: "Northern Ireland", AUS: "Australia", ALB: "Albania", BIH: "Bosnia and Herzegovina", SVN: "Slovenia", SLO: "Slovenia", GEO: "Georgia", CZE: "Czech Republic", UZB: "Uzbekistan", CMR: "Cameroon", NZL: "New Zealand", EGY: "Egypt", SVK: "Slovakia", FIN: "Finland", ROU: "Romania", ROM: "Romania", VEN: "Venezuela", TUN: "Tunisia", PER: "Peru", RSA: "South Africa", BOL: "Bolivia", KSA: "Saudi Arabia", IRN: "Iran", CHN: "China", CRC: "Costa Rica", HON: "Honduras", PAN: "Panama", CPV: "Cape Verde", URS: "Soviet Union", YUG: "Yugoslavia", TCH: "Czechoslovakia", GDR: "East Germany", KOS: "Kosovo", KVX: "Kosovo", RUS: "Russia" };
+const natName = c => { if (typeof eraNatLabel === "function") { const lab = eraNatLabel(c); if (lab) return lab; } const k = (typeof NAT_ALIAS !== "undefined" && NAT_ALIAS[c]) || c; return FIFA_NAT[k] || FIFA_NAT[c] || (typeof NATIONS_DB !== "undefined" && NATIONS_DB[k] && NATIONS_DB[k].name) || c || "—"; };
 const DB_COUNTRY = { USA: "United States" }, DB_LNAME = { BEL: "Belgian Pro League" };
 if (typeof PLAYER_DB !== "undefined" && PLAYER_DB) {
   for (const [k, L] of Object.entries(PLAYER_DB)) {
@@ -1245,6 +1244,7 @@ let BUSY = false;
 function setBusy(v) { BUSY = v; syncLock(); }
 function syncLock() { const m = document.getElementById("modal").classList.contains("show"); document.body.classList.toggle("locked", m || BUSY); if (m || BUSY) document.body.classList.remove("menu-open"); }
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const ovrCap = () => S.potentialSurpassed ? 99 : Math.max(1, +S.potential || 1);
 const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = "none", 2600); }
@@ -1341,7 +1341,7 @@ function unlockNode(id, plusNode) {
   else if (sk.kind === "ult") { t.unlocked = true; addEvent(`🌟 ULTIMATE: ${sk.label}`, `You reached 100% of your potential. +25% on ${sk.tags.join(", ")} options, and once per match a failed one is retried (Ultimate moment).`); showDecision(`🌟 ULTIMATE PLAYSTYLE: ${sk.label.toUpperCase()}`, `Only the greatest ever reach this. +25% on all ${sk.tags.join(", ")} options, and once per match your first failed one gets an Ultimate-moment retry.`, [{ label: "Legendary" }]); }
   else if (plusNode) { t.plus = true; addEvent("💎 PlayStyle+ Unlocked", `${sk.label} is now a gold PlayStyle+.`); }
   else { t.unlocked = true; addEvent(sk.kind === "ps" ? "🎖️ PlayStyle Unlocked" : sk.kind === "mastery" ? "🏅 Mastery Unlocked" : "📈 Skill Upgraded", sk.kind === "ps" ? `You unlocked the ${sk.label} PlayStyle.` : `You upgraded ${sk.label}.`); }
-  S.ovr = Math.min(S.potential, S.ovr + bonus);
+  S.ovr = Math.min(ovrCap(), S.ovr + bonus);
   if (document.getElementById("overlay").classList.contains("show") && document.getElementById("ov-title").textContent === "Training") openScreen("training");
   updateHeader(); renderStats();
 }
@@ -1453,7 +1453,7 @@ async function ageUp() {
       S.yearHook = S.age; await retirePrompt(true);
       if (S.retired) { addEvent(`🎂 Age ${S.age}`, "Your first birthday as a former footballer."); if (typeof retiredYear === "function") await retiredYear(); updateHeader(); renderStats(); return; } }
     const g = growth(S.age);
-    S.ovr = clamp(S.ovr + g + (S.template && S.age < 24 ? 1 : 0), 1, S.potential);
+    S.ovr = clamp(S.ovr + g + (S.template && S.age < 24 ? 1 : 0), 1, ovrCap());
     if (pointYear(S.age)) { S.skillPoints = Math.round((S.skillPoints + 1) * 100) / 100; addEvent(`🎂 Age ${S.age}`, "Another year of development. +1 skill point."); }
     else addEvent(`🎂 Age ${S.age}`, babyLine(S.age));
     if (S.pro) S.money += wage();
@@ -1476,7 +1476,7 @@ async function runPending() {
     { label: "\"Ball!\"", effect: () => { S.happiness = clamp(S.happiness + 4); addEvent("🗣️ First Word", "Your first word was \"ball\". The family will never let you forget it."); } },
     { label: "\"Mama!\"", effect: () => { famBoost(5); addEvent("🗣️ First Word", "Your first word was \"Mama\". Hearts melted."); } }]); }
   if (S.age === 3 && !S.milestones.garden) { S.milestones.garden = 3; await showDecision("🏡 A Ball in the Garden", "You find a ball. What do you do?", [
-    { label: "Kick it at the fence all afternoon", effect: () => { S.ovr = clamp(S.ovr + 1, 1, S.potential); S.health = clamp(S.health + 2); addEvent("⚽ Garden Kicks", "You kicked the ball at the fence until it was dark."); } },
+    { label: "Kick it at the fence all afternoon", effect: () => { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); S.health = clamp(S.health + 2); addEvent("⚽ Garden Kicks", "You kicked the ball at the fence until it was dark."); } },
     { label: "Carry it everywhere, even to bed", effect: () => { S.happiness = clamp(S.happiness + 4); addEvent("⚽ Best Friend", "The ball sleeps next to you now."); } }]); }
   if (S.age >= 4 && !S.discovered) { if (S.route === "street") await streetScene(); else await firstMatchScene(); updateHeader(); renderStats(); }
   if (S.discovered && !S.position) { await choosePosition(); updateHeader(); }
@@ -1548,7 +1548,7 @@ async function footballMoment(age) {
     ? (tv ? `You're five. ${idol} is on TV again and you don't blink once. When he ${S.idol ? S.idol.style.toLowerCase() : "plays"}, you jump off the sofa and try to copy it in the hallway.` : `You're five. On the street everyone calls you "little ${last}" now. You try ${idol}'s moves until the street lights come on.`)
     : (tv ? `You're six. You get a ${idol} shirt for your birthday and refuse to take it off. You watch his highlights every night before bed.` : `You're six. Someone finds an old poster of ${idol} and you stick it above your bed. The older kids say you're starting to play just like him.`);
   await showDecision(age === 5 ? "⭐ Football Moment" : "⭐ Idol Moment", text, [
-    { label: age === 5 ? `Practise ${last}'s moves until dark` : "Train in the garden every day", effect: () => { S.ovr = clamp(S.ovr + 1, 1, S.potential); S.health = clamp(S.health + 2); addEvent("⚽ Practice", `You practised like ${idol} until it was too dark to see the ball.`); } },
+    { label: age === 5 ? `Practise ${last}'s moves until dark` : "Train in the garden every day", effect: () => { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); S.health = clamp(S.health + 2); addEvent("⚽ Practice", `You practised like ${idol} until it was too dark to see the ball.`); } },
     { label: age === 5 ? `Draw ${last} in your school book` : `Watch ${last}'s highlights again`, effect: () => { S.smarts = clamp(S.smarts + 2); S.happiness = clamp(S.happiness + 3); addEvent("✏️ Football Dreams", `${idol} is all you think about.`); } }]);
 }
 // ===== IDOL + TEMPLATE (age 6): one choice, 4 icons of your position =====
@@ -1560,7 +1560,7 @@ async function chooseIdol() {
 }
 function setIdol(i, recommended) {
   S.idol = { ...i, position: S.position }; S.template = S.idol;
-  S.ovr = clamp(S.ovr + i.ovr + (recommended ? 2 : 0), 1, S.potential);
+  S.ovr = clamp(S.ovr + i.ovr + (recommended ? 2 : 0), 1, ovrCap());
   S[i.stat] = clamp(S[i.stat] + 5);
   S.happiness = clamp(S.happiness + (recommended ? 10 : 5));
   S.skillPoints = Math.round((S.skillPoints + 1) * 100) / 100;
@@ -1608,7 +1608,7 @@ async function managerMoment() {
   const mgr = S.clubInfo.manager.name.split(" ")[0] === "Tonio" ? "Tonio" : "Your coach";
   const pool = MGR_EVENTS.filter(e => !e.need || S.clubInfo.trust >= e.need), e = pick(pool);
   await showDecision(`👔 ${e.t}`, e.x(mgr), e.o.map(([label, fx]) => ({ label, effect: () => {
-    S.clubInfo.trust = clamp(S.clubInfo.trust + (fx.trust || 0)); if (fx.ovr) S.ovr = clamp(S.ovr + fx.ovr, 1, S.potential);
+    S.clubInfo.trust = clamp(S.clubInfo.trust + (fx.trust || 0)); if (fx.ovr) S.ovr = clamp(S.ovr + fx.ovr, 1, ovrCap());
     for (const k of ["happiness", "smarts"]) if (fx[k]) S[k] = clamp(S[k] + fx[k]);
     const coach = S.people.find(p => p.role === "Coach"); if (coach) coach.closeness = clamp(coach.closeness + (fx.trust || 0));
     addEvent(`👔 ${e.t}`, `${label}. Coach trust: ${S.clubInfo.trust}.`); } })));
@@ -1723,7 +1723,7 @@ function relAct(pid, act) {
   if (act === "breakup") { S.people = S.people.filter(x => x.id !== pid); addEvent("💔 Break-up", `You and ${p.name} broke up.`); renderRel(); updateHeader(); return; }
   if (act === "money") { if (luck > 0.4) { const amt = R(5, 50) * (S.backstory === "wealthy" ? 20 : 1); S.money += amt; msg += ` They gave you €${Math.max(1, Math.round(eraM(amt)))}.`; d = 1; } else { msg += " They said no."; d = -2; } }
   if (act === "gift") S.money = Math.max(0, S.money - 50);
-  if (["tips", "train", "extra", "garden", "street"].includes(act) && luck > 0.5) { S.ovr = clamp(S.ovr + 1, 1, S.potential); msg += " You learned something (+1 OVR)."; }
+  if (["tips", "train", "extra", "garden", "street"].includes(act) && luck > 0.5) { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); msg += " You learned something (+1 OVR)."; }
   if (relType(p) === "coach" && S.clubInfo) { S.clubInfo.trust = clamp(S.clubInfo.trust + (act === "minutes" ? (luck > .6 ? 3 : -4) : Math.ceil(d / 2))); msg += ` Coach trust: ${S.clubInfo.trust}.`; }
   if (act === "argue" || act === "prank") S.happiness = clamp(S.happiness + (luck > .5 ? 2 : -3));
   else S.happiness = clamp(S.happiness + 1);
@@ -1734,7 +1734,7 @@ function relAct(pid, act) {
 function openAvatarEditor() {
   if (!S.started) return;
   document.body.classList.remove("menu-open");
-  const c = setOv("Change Avatar"); backHandler = () => openScreen("more");
+  const c = setOv("Change Avatar"); backHandler = () => { document.getElementById("overlay").classList.remove("show"); if (typeof lyMore === "function") lyMore(true); };
   const draft = Object.assign({}, S.avatar);
   c.innerHTML = `<div id="ov-av"></div><button class="create-btn" style="width:100%" id="av-save">Save Avatar</button>`;
   renderAvatarEditor(document.getElementById("ov-av"), draft);
@@ -1810,7 +1810,8 @@ function newCareer() {
   document.getElementById("create-screen").classList.remove("hide");
   CREATE_AV = randomAvatar(); renderAvatarEditor(document.getElementById("create-avatar"), CREATE_AV);
   renderTimeline(); renderStats(); updateHeader();
-}// ===================== FEATURES (pass 3) =====================
+}
+// ===================== FEATURES (pass 3) =====================
 // ---- More varied match decisions: CM gets 8 own situations; CB/FB/GK get >= 6 ----
 (function extendDecisions() {
   const D = (id, title, text, pos, opts, w) => ({ id, title, text, pos, w: w || 1, opts: opts.map(([label, node, base, win, lose, stat]) => ({ label, node, base, win, lose, stat })) });
@@ -2067,7 +2068,7 @@ async function playGame(g, sim) {
     res.note = S.pro ? "Unused substitute" : "On the bench";
   } else {
     res.played = true; CUR_OPP = S.pro ? 0 : oppPenalty(opp); CUR_OPP_STR = S.pro ? teamStr(opp) : 0;
-    const pool = MATCH_DECISIONS.filter(d => d.pos.includes(S.position || "ST") && !sea.lastDec.includes(d.id));
+    const pool = MATCH_DECISIONS.filter(d => d.pos.includes(S.position || "ST") && !(sea.lastDec && sea.lastDec.includes(d.id)));
     const n = 1 + (Math.random() < 0.3 ? 1 : 0), used = [];
     let rating = 6.0, failsGK = 0, ultUsed = false; const st = { shots: 0, keypass: 0, dribble: 0, tackle: 0, pass: 0, saves: 0 };
     let mm = null;
@@ -2278,7 +2279,7 @@ function friendYear() { // personality effects + drift when neglected
   const gone = [];
   S.people.filter(p => p.cat === "friends").forEach(p => {
     if (p.pers === "troublemaker" && Math.random() < 0.35) { S.happiness = clamp(S.happiness - 2); if (S.clubInfo) S.clubInfo.trust = clamp(S.clubInfo.trust - 2); }
-    if (p.pers === "ambitious" && Math.random() < 0.3) S.ovr = clamp(S.ovr + 1, 1, S.potential);
+    if (p.pers === "ambitious" && Math.random() < 0.3) S.ovr = clamp(S.ovr + 1, 1, ovrCap());
     if (p.pers === "loyal" || p.pers === "funny") S.happiness = clamp(S.happiness + 1);
     const seen = p.lastSeen ?? p.met ?? S.age; if (S.age - seen >= 3) p.closeness = clamp(p.closeness - 6);
     if (p.closeness < 15) gone.push(p);
@@ -2375,9 +2376,9 @@ function doActivity(id) {
   S.actDone = S.actDone || {}; const d = S.actDone[id] && S.actDone[id].age === S.age ? S.actDone[id] : (S.actDone[id] = { age: S.age, n: 0 }); d.n++;
   const luck = Math.random(); let msg = "";
   if (id === "tv") { S.happiness = clamp(S.happiness + 3); S.tvWatched = (S.tvWatched || 0) + 1; msg = luck > 0.7 ? "You studied every touch. (+1 Smarts)" : "Great game!"; if (luck > 0.7) S.smarts = clamp(S.smarts + 1); }
-  if (id === "street") { S.happiness = clamp(S.happiness + 2); S.health = clamp(S.health + 1); if (luck > 0.75) { S.ovr = clamp(S.ovr + 1, 1, S.potential); msg = "You tried a new trick and nailed it (+1 OVR)."; } else msg = "Jumpers for goalposts until dark."; }
+  if (id === "street") { S.happiness = clamp(S.happiness + 2); S.health = clamp(S.health + 1); if (luck > 0.75) { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); msg = "You tried a new trick and nailed it (+1 OVR)."; } else msg = "Jumpers for goalposts until dark."; }
   if (id === "study") { S.smarts = clamp(S.smarts + 3); S.happiness = clamp(S.happiness - 1); msg = "You hit the books. (+3 Smarts)"; }
-  if (id === "extra") { S.health = clamp(S.health - 2); if (S.clubInfo) S.clubInfo.trust = clamp(S.clubInfo.trust + 2); if (luck > 0.6) { S.ovr = clamp(S.ovr + 1, 1, S.potential); msg = "Extra reps paid off (+1 OVR, coach trust +2)."; } else msg = "Coach noticed your effort (trust +2)."; }
+  if (id === "extra") { S.health = clamp(S.health - 2); if (S.clubInfo) S.clubInfo.trust = clamp(S.clubInfo.trust + 2); if (luck > 0.6) { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); msg = "Extra reps paid off (+1 OVR, coach trust +2)."; } else msg = "Coach noticed your effort (trust +2)."; }
   if (id === "gym") { S.health = clamp(S.health + 3); S.looks = clamp(S.looks + 1); msg = "Stronger every week."; }
   if (id === "rest") { S.health = clamp(S.health + 5); S.form = clamp(S.form + 2); msg = "Fresh legs. (+5 Health)"; }
   if (id === "party") { S.happiness = clamp(S.happiness + 6); if (luck > 0.7 && S.clubInfo) { S.clubInfo.trust = clamp(S.clubInfo.trust - 4); msg = "Photos leaked. The coach is not happy (trust −4)."; } else msg = "A great night out."; }
@@ -3239,7 +3240,7 @@ doActivity = function (id) {
   S.actDone = S.actDone || {}; const d = S.actDone.dad && S.actDone.dad.age === S.age ? S.actDone.dad : (S.actDone.dad = { age: S.age, n: 0 }); d.n++;
   const f = S.father, dad = S.people.find(p => p.role === "Father"), boost = (f.tier || 1) / 7, nm = f.real ? f.name.split(" ").slice(-1)[0] : "Dad";
   let msg = `${nm} shows you what a pro career taught him.`;
-  if (Math.random() < 0.35 + boost * 0.35) { S.ovr = clamp(S.ovr + 1, 1, S.potential); msg += " (+1 OVR)"; }
+  if (Math.random() < 0.35 + boost * 0.35) { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); msg += " (+1 OVR)"; }
   if (dad) dad.closeness = clamp(dad.closeness + 4);
   if (f.real && S.idol && Math.random() < 0.04) { const mine = idolPlayStyles().find(p => (f.ps || []).includes(p.id.slice(3)) && !tState(p.id).unlocked);
     if (mine) { tState(mine.id).unlocked = true; msg += ` He teaches you his signature move – ${mine.label} PlayStyle unlocked early!`; } }
@@ -3435,7 +3436,7 @@ function runMarket(Y, w) {
       const all = leagueKeys().flatMap(k => LEAGUES[k].teams.map(t => ({ ...t, league: k }))).filter(t => t.name !== seller && !transferBan(t.name, Y));
       const fit = all.filter(t => loan ? t.str < teamObj(seller).str && t.str >= p.ovr - 2 : Math.abs((t.str - 6) - p.ovr) <= 5 && (t.league === lk || r() < 0.35));
       if (!fit.length) continue; const buyer = fit[Math.floor(r() * fit.length)];
-      const fee = loan || free ? 0 : Math.round(marketValue(p.ovr, p.age) * (0.8 + r() * 0.5) / 1e5) * 1e5;
+      const fee = loan || free ? 0 : (typeof eraCapFee === "function" ? eraCapFee : (x => x))(Math.round(marketValue(p.ovr, p.age) * (0.8 + r() * 0.5) / 1e5) * 1e5);
       if (fee > budgetLeft(buyer.name, Y)) continue;
       const home = (S.market.concat(moves).slice().reverse().find(m => m.id === p.id) || {}).home || seller;
       const m = { id: p.id, name: p.name, from: seller, to: buyer.name, home, fee, y: Y, w, age: p.age, ovr: p.ovr, pos: p.pos, until: loan ? Y + 1 : 0, type: loan ? "loan" : free ? "free" : "transfer" };
@@ -3517,7 +3518,7 @@ function compMult() { return S.agent ? 0.9 + S.agent.comp / 500 : 0.95; }
 function makeOffer(team, o = {}) {
   team = team.league ? team : teamObj(team.name || team); const kind = o.kind || "transfer", trust = S.agent ? S.agent.trust : 50;
   const mv = myValue(), left = S.contract ? Math.max(0, S.contract.until - S.age) : 2;
-  let fee = kind === "transfer" ? Math.round(mv * (0.9 + Math.random() * 0.4) * (left <= 1 ? 0.5 : 1) * compMult() / 1e5) * 1e5 : 0; if (o.fee != null) fee = o.fee;
+  let fee = kind === "transfer" ? Math.round(mv * (0.9 + Math.random() * 0.4) * (left <= 1 ? 0.5 : 1) * compMult() / 1e5) * 1e5 : 0; if (typeof eraCapFee === "function") fee = eraCapFee(fee); if (o.fee != null) fee = o.fee;
   const w = Math.round(wageBase(S.ovr, team.league) * (0.85 + Math.random() * 0.3) * trustMult() * compMult() / 100) * 100;
   const yrs = S.age >= 33 ? 1 : trust >= 60 ? R(3, 5) : trust >= 40 ? R(2, 4) : R(1, 2);
   const rel = team.league === "ESP" ? Math.round(mv * R(25, 40) / 10 / 1e6) * 1e6 : Math.random() < 0.5 ? 0 : Math.round(mv * R(20, 35) / 10 / 1e6) * 1e6;
@@ -3858,7 +3859,7 @@ joinYouthClub = function (o) {
 const _youthTeamsAc = youthTeams;
 youthTeams = function () { const L = _youthTeamsAc(); if (curAcademy()) L[0].str += Math.round((S.academyStars - 3) * 2); return L; };
 // training at the academy
-YEAR_HOOKS.push(async () => { if (curAcademy() && !S.pro) { S.academyStars = academyStars(S.academyOf.name); if (Math.random() < S.academyStars * 0.12) { S.ovr = clamp(S.ovr + 1, 1, S.potential); addEvent("🏫 Elite coaching", `The ${S.club} coaches sharpen your game (+1 OVR).`); } } });
+YEAR_HOOKS.push(async () => { if (curAcademy() && !S.pro) { S.academyStars = academyStars(S.academyOf.name); if (Math.random() < S.academyStars * 0.12) { S.ovr = clamp(S.ovr + 1, 1, ovrCap()); addEvent("🏫 Elite coaching", `The ${S.club} coaches sharpen your game (+1 OVR).`); } } });
 // ---------------- WONDERKIDS ----------------
 const WK_NICK = ["El Mago", "The Rocket", "O Fenômeno", "Il Principe", "The Wall", "La Pulga Jr.", "Der Kaiser", "Little Maestro", "The Ghost", "Lightning", "El Tren", "The Professor", "Golden Boy", "La Joya", "The Architect", "Mini Zizou"];
 const WK_TRAIT = [["lightning pace", "pace"], ["ice-cold finishing", "finishing"], ["vision beyond his years", "passing"], ["silky dribbling", "dribbling"], ["a hammer of a left foot", "power"], ["perfect timing in the tackle", "tackling"], ["telepathic positioning", "positioning"], ["towering headers", "heading"], ["cat-like reflexes", "reflexes"], ["a free-kick specialist's touch", "finesse"]];
@@ -3964,7 +3965,8 @@ const countryKey = n => { if (COUNTRIES[n]) return n; const r = nationRec(n); re
 const myNation = () => S.nationality ? nationRec(S.nationality) : null;
 const NAT_ALL = Object.entries(NATIONS_DB).map(([k, n]) => { n.code = n.code || k; return n; });
 const natStr = n => (nationRec(n) || {}).str || 55;
-const natByConf = c => NAT_ALL.filter(n => n.conf === c);
+const natLive = (n, Y) => { Y = Y == null ? (typeof yearOf === "function" && typeof S !== "undefined" && S ? yearOf(S.age) : 2026) : Y; const code = (n && (n.code || n.nat)) || n, name = (n && n.name) || n; return !((name === "Kosovo" || code === "KOS" || code === "KVX") && Y < 2016); };
+const natByConf = (c, Y) => NAT_ALL.filter(n => n.conf === c && natLive(n, Y));
 const CONT_CUP = { UEFA: "European Championship", CONMEBOL: "Copa América", CAF: "Africa Cup of Nations", AFC: "AFC Asian Cup", CONCACAF: "Gold Cup", OFC: "OFC Nations Cup" };
 const CONT_SIZE = { UEFA: 24, CONMEBOL: 16, CAF: 24, AFC: 24, CONCACAF: 16, OFC: 8 };
 const WC32_SLOTS = { UEFA: 13, CAF: 5, AFC: 4, CONMEBOL: 5, CONCACAF: 4, OFC: 1, PLAYOFF: 0 };
@@ -4042,7 +4044,7 @@ function groupTable(teams, key, neutral, mds) { const sch = teams.length === 3 ?
 const byPts = (a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf;
 // qualifying: groups of 4 per confederation, double round robin, Sep/Oct/Nov of the season before
 function qualifiers(T, conf) { return icache("q" + T + conf, () => { if (T % 4 === 0 && conf === "CONMEBOL") return null;
-  const me = myNation(), teams = natByConf(conf).slice().sort((a, b) => b.str - a.str).map(n => n.name), ng = Math.max(1, Math.floor(teams.length / 4)); const inT = teams.slice(0, ng * 4);
+  const me = myNation(), teams = natByConf(conf, T - 1).slice().sort((a, b) => b.str - a.str).map(n => n.name), ng = Math.max(1, Math.floor(teams.length / 4)); const inT = teams.slice(0, ng * 4);
   if (me && me.conf === conf && !inT.includes(me.name)) inT[inT.length - 1] = me.name;
   return { conf, T, groups: potGroups(inT, ng, "qg" + T + conf).map((ts, i) => groupTable(ts, `Q${T}${conf}${i}`)), out: teams.filter(t => !inT.includes(t)) }; }); }
 function confOrder(T, conf) { const q = qualifiers(T, conf); if (!q) return []; return [0, 1, 2, 3].flatMap(p => q.groups.map(g => g.rows[p]).filter(Boolean).sort(byPts)); }
@@ -4065,7 +4067,7 @@ function tournamentStruct(t, T) { return icache("t" + t.key + T, () => {
     ko.push({ round: RN[alive.length], n: alive.length, matches: ms }); alive = ms.map(m => m.w); }
   return { t, T, field, groups, thirdsIn, ko, champ: alive[0] }; }); }
 // ---------------- UEFA Nations League: leagues A–D, promotion/relegation, QF (March) + Finals (June) ----------------
-const nlFirst = () => { const y = (S.birthYear || 2026) + 14; return y % 2 ? y + 1 : y; };
+const nlFirst = () => 2018;
 function nlLeagues(E) { return icache("nlL" + E, () => { if (E <= nlFirst()) { const u = natByConf("UEFA").sort((a, b) => b.str - a.str).map(n => n.name); return { A: u.slice(0, 16), B: u.slice(16, 32), C: u.slice(32, 48), D: u.slice(48) }; }
   const p = nlEdition(E - 2), L = { A: p.leagues.A.slice(), B: p.leagues.B.slice(), C: p.leagues.C.slice(), D: p.leagues.D.slice() }, mv = (x, from, to) => { L[from] = L[from].filter(t => t !== x); L[to].push(x); };
   p.moves.forEach(m => mv(m.team, m.from, m.to)); return L; }); }
@@ -4084,14 +4086,14 @@ function nlEdition(E) { return icache("nl" + E, () => { const leagues = nlLeague
   return out; }); }
 const nlLeagueOf = (E, n) => { const L = nlLeagues(E); return Object.keys(L).find(k => L[k].includes(n)); };
 // ---------------- my nation's fixtures per window (each window gets a friendly) ----------------
-function friendlyFx(Y, w, i, me) { const r = rng("fr" + Y + w + i + wseed()), pool = NAT_ALL.filter(n => n.name !== me.name && Math.abs(n.str - me.str) <= 15), opp = (pool.length ? pool[Math.floor(r() * pool.length)] : NAT_ALL.find(n => n.name !== me.name)).name, home = r() < 0.5;
+function friendlyFx(Y, w, i, me) { const r = rng("fr" + Y + w + i + wseed()), pool = NAT_ALL.filter(n => n.name !== me.name && natLive(n, Y) && Math.abs(n.str - me.str) <= 15), opp = (pool.length ? pool[Math.floor(r() * pool.length)] : NAT_ALL.find(n => n.name !== me.name && natLive(n, Y))).name, home = r() < 0.5;
   const h = home ? me.name : opp, a = home ? opp : me.name; return { kind: "F", label: "International Friendly", h, a, key: `F${Y}${w}${i}|${h}|${a}` }; }
 function windowFixtures(Y, w) { const me = myNation(); if (!me) return []; const out = [], mds = { sep: [0, 1], oct: [2, 3], nov: [4, 5] }[w];
   if (mds && Y % 2 === 1) { const T = Y + 1, q = qualifiers(T, me.conf), gi = q ? q.groups.findIndex(g => g.teams.includes(me.name)) : -1;
     if (gi >= 0) mds.forEach(md => { const m = q.groups[gi].matches.find(x => x.md === md && (x.h === me.name || x.a === me.name)); if (m) out.push({ kind: "Q", label: `${T % 4 === 2 ? "World Cup" : CONT_CUP[me.conf]} Qualifier • Group ${GL(gi)} (MD${md + 1})`, h: m.h, a: m.a, key: m.key }); }); }
-  else if (mds && me.conf === "UEFA") { const nl = nlEdition(Y), lg = nlLeagueOf(Y, me.name), gi = nl.groups[lg].findIndex(g => g.teams.includes(me.name));
+  else if (mds && me.conf === "UEFA" && Y >= nlFirst()) { const nl = nlEdition(Y), lg = nlLeagueOf(Y, me.name), gi = nl.groups[lg].findIndex(g => g.teams.includes(me.name));
     mds.forEach(md => { const m = nl.groups[lg][gi].matches.find(x => x.md === md && (x.h === me.name || x.a === me.name)); if (m) out.push({ kind: "NL", label: `Nations League ${lg} • Group ${lg}${gi + 1} (MD${md + 1})`, h: m.h, a: m.a, key: m.key }); }); }
-  if (w === "mar" && Y % 2 === 0 && me.conf === "UEFA") { const qf = nlEdition(Y).qf.find(x => x.w === me.name || x.r === me.name);
+  if (w === "mar" && Y % 2 === 0 && me.conf === "UEFA" && Y >= nlFirst()) { const qf = nlEdition(Y).qf.find(x => x.w === me.name || x.r === me.name);
     if (qf) qf.legs.forEach((l, i) => out.push({ kind: "NLQF", label: `Nations League Quarter-final (${i ? "2nd" : "1st"} leg)`, h: l.h, a: l.a, key: l.key, stage: "leg" })); }
   let i = 0; while (out.length < INTL_PER_WIN) out.push(friendlyFx(Y, w, i++, me)); return out; }
 const _buildSeasonIntl = buildSeason;
@@ -4205,7 +4207,7 @@ YEAR_HOOKS.push(async () => {
   const rec = myNation(); if (!rec || S.age < 16) return; const T = yearOf(S.age), Y = T - 1, I = intlState(); if (I.juneDone === T) return; I.juneDone = T; S.intlBoost = 0; const me = rec.name;
   let cu = null, sel = null; if (S.age >= 17 && !I.retired) { sel = selectSquad(me, Y, "jun"); cu = await callupPopups(sel, `June ${T}`, false); }
   if (cu) { const f = friendlyFx(T, "jun", 0, rec), home = f.h === me, res = await intlMatch(me, home ? f.a : f.h, home, cu, false, "International Friendly", null); IR()[f.key] = [res.hg, res.ag]; }
-  if (T % 2 === 1 && rec.conf === "UEFA") { const nl = nlEdition(Y), inF = nl.finals.sf.some(m => m.h === me || m.a === me);
+  if (T % 2 === 1 && rec.conf === "UEFA" && Y >= nlFirst()) { const nl = nlEdition(Y), inF = nl.finals.sf.some(m => m.h === me || m.a === me);
     if (inF && cu) await liveNLFinals(Y, cu, T); const c = nlEdition(Y).champ; if (c !== me) S.news.unshift(`🌍 ${c} win the ${T} UEFA Nations League Finals${inF ? ` – ${me} fall short` : ""}.`); }
   const t = tournamentDef(T, rec.conf);
   if (t) { const st = tournamentStruct(t, T);
@@ -4229,11 +4231,12 @@ function tournamentHtml(st, me) { if (!st) return "<p>No tournament data.</p>";
   return `<p style="font-size:12px;color:var(--muted)">${st.field.length} teams • Champions: <b>${esc(st.champ)}</b></p>` + st.groups.map((g, i) => `<p style="margin:8px 0 2px"><b>Group ${GL(i)}</b></p>` + tblHtml(g.rows, me, (t, j) => j < 2 || st.thirdsIn.includes(t) ? "✅ " : "")).join("") + `<h4 style="margin-top:10px">Knockouts</h4>` + bracketHtml(st.ko, me); }
 let NT_VIEW = null;
 function renderNational(nation, tab) { if (!S.started) return; const rec = nationRec(nation || S.nationality) || NAT_ALL[0], me = rec.name, mine = myNation() && myNation().name === me; NT_VIEW = me; tab = tab || "squad";
-  const c = setOv("🌍 National Team"), now = intlNow(), opts = NAT_ALL.slice().sort((a, b) => a.name.localeCompare(b.name)).map(n => `<option ${n.name === me ? "selected" : ""}>${esc(n.name)}</option>`).join("");
-  const E = now.Y % 2 === 0 ? now.Y : now.Y - 1, lg = rec.conf === "UEFA" ? nlLeagueOf(E, me) : null;
+  const c = setOv("🌍 National Team"), now = intlNow(), opts = NAT_ALL.filter(n => natLive(n, now && now.Y)).slice().sort((a, b) => a.name.localeCompare(b.name)).map(n => `<option ${n.name === me ? "selected" : ""}>${esc(n.name)}</option>`).join("");
+  const E = now.Y % 2 === 0 ? now.Y : now.Y - 1, nlOn = now.Y >= nlFirst(), lg = rec.conf === "UEFA" && nlOn ? nlLeagueOf(E, me) : null;
   let h = `<select id="nt-sel" style="width:100%;padding:8px;margin-bottom:8px" onchange="renderNational(this.value,'${tab}')">${opts}</select>`;
   h += card(`${esc(me)}${mine ? " (your nation)" : ""}`, `<p>${rec.conf} • FIFA rank ${rec.fifaRank || "–"} • Strength ${rec.str}${lg ? ` • Nations League ${lg}` : ""}</p>`);
-  const tabs = [["squad", "👥 Squad"], ["qual", "🎟️ Qualifying"], ["nl", "🇪🇺 Nations League"], ["tour", "🏆 Tournaments"], ["hon", "📜 Honours"]];
+  const tabs = [["squad", "👥 Squad"], ["qual", "🎟️ Qualifying"]].concat(nlOn ? [["nl", "🇪🇺 Nations League"]] : []).concat([["tour", "🏆 Tournaments"], ["hon", "📜 Honours"]]);
+  if (tab === "nl" && !nlOn) tab = "squad";
   h += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0">${tabs.map(([k, l]) => `<button class="act-btn" style="flex:1;min-width:30%;${k === tab ? "background:var(--accent);color:#000" : ""}" onclick="renderNational(NT_VIEW,'${k}')">${l}</button>`).join("")}</div>`;
   if (tab === "squad") { const win = WIN_KEYS.find(w => WIN[w][0] >= now.day) || "jun", Y = win === "jun" ? now.Y : now.Y, sel = selectSquad(me, Y, win);
     const rows = sel.squad.map(p => `<tr class="${p.me ? "me" : ""}"><td>${p.slot === "spare" ? "＋" : p.slot}</td><td>${esc(p.name)}${p.slot !== p.sp && p.slot !== "spare" ? ` <small>(${p.sp})</small>` : ""}</td><td>${p.age}</td><td>${p.ovr}</td><td style="font-size:11px">${esc(p.club || "—")}</td></tr>`).join("");
@@ -4242,7 +4245,7 @@ function renderNational(nation, tab) { if (!S.started) return; const rec = natio
     if (!q) h += card(`${T} ${td ? td.name : ""}`, `<p>${rec.conf === "CONMEBOL" ? "No qualifying – all CONMEBOL nations play the Copa América, with 6 CONCACAF guests." : "No qualifying this cycle."}</p>`);
     else { const field = done ? (td.key === "WC" ? wcField(T) : contField(T, rec.conf)) : [], order = q.groups.map((g, i) => [g, i]).sort((a, b) => (b[0].teams.includes(me) ? 1 : 0) - (a[0].teams.includes(me) ? 1 : 0));
       h += card(`${T} ${td.name} qualifying • ${rec.conf}`, `<p style="font-size:12px;color:var(--muted)">Season ${Yq}/${String(Yq + 1).slice(2)} • Sep/Oct/Nov, groups of 4, home and away.${td.key === "WC" ? ` ${td.size} teams at the finals${td.size === 48 ? " (slots: " + Object.entries(CONF_SLOTS.WC.slots).map(([k, v]) => k + " " + v).join(", ") + ")" : ""}.` : ""}${done ? " ✅ = qualified." : ""}</p>` + order.map(([g, i]) => `<p style="margin:8px 0 2px"><b>Group ${GL(i)}</b></p>` + tblHtml(pastRows(g, Yq), me, t => field.includes(t) ? "✅ " : "")).join("") + (q.out.length ? `<p style="font-size:11px;color:var(--muted);margin-top:6px">Out in the preliminary round: ${q.out.map(esc).join(", ")}</p>` : "")); } }
-  if (tab === "nl") { if (rec.conf !== "UEFA") h += card("Nations League", "<p>The UEFA Nations League is for UEFA members. Pick a European nation to view it.</p>");
+  if (tab === "nl") { if (!nlOn) h += card("Nations League", "<p>The UEFA Nations League began in 2018.</p>"); else if (rec.conf !== "UEFA") h += card("Nations League", "<p>The UEFA Nations League is for UEFA members. Pick a European nation to view it.</p>");
     else { const nl = nlEdition(E), L = ["A", "B", "C", "D"].sort((a, b) => (b === lg) - (a === lg)), gDone = pastDay(E, 95);
       h += card(`${E}/${String(E + 1).slice(2)} UEFA Nations League`, `<p style="font-size:12px;color:var(--muted)">Leagues A–D. Group winners of B/C/D go up, bottom teams go down. League A: top 2 → quarter-finals (March) → Finals (June).</p>` +
         L.map(l => `<h4 style="margin-top:8px">League ${l}</h4>` + nl.groups[l].map((g, i) => `<p style="margin:6px 0 2px"><b>${l}${i + 1}</b></p>` + tblHtml(pastRows(g, E), me, t => { if (!gDone) return ""; const mv = nl.moves.find(m => m.team === t); return mv ? (mv.to < mv.from ? "⬆️ " : "⬇️ ") : ""; })).join("")).join("") +
@@ -5159,7 +5162,7 @@ function coachTip(type) { const g = mmGroup(S.position), t = pick(COACH_TIPS[g] 
 function keyResolve(g, sim) { const K = keyOf(); if (!K || K.done) return null; K.done = true; const r = g.res, rating = r && r.played ? r.rating : 5.5, won = r && r.out === "W";
   const lvl = rating >= 8 ? 3 : rating >= 7.2 ? 2 : rating >= 6.3 ? 1 : 0; K.rating = rating; K.lvl = lvl; K.won = !!won;
   // progression: the key match counts much more than a normal game
-  if (lvl === 3) { if (S.ovr < S.potential) S.ovr++; S.skillPoints = Math.round((S.skillPoints + 0.5) * 100) / 100; S.form = clamp(S.form + 6); }
+  if (lvl === 3) { if (S.ovr < ovrCap()) S.ovr++; S.skillPoints = Math.round((S.skillPoints + 0.5) * 100) / 100; S.form = clamp(S.form + 6); }
   else if (lvl === 2) { S.skillPoints = Math.round((S.skillPoints + 0.25) * 100) / 100; S.form = clamp(S.form + 3); }
   else if (lvl === 0) S.form = clamp(S.form - 4);
   if (S.clubInfo) S.clubInfo.trust = clamp(S.clubInfo.trust + [-3, 0, 3, 6][lvl]);
@@ -5537,7 +5540,7 @@ kopaRanking = function (Y) { const row = S.seasons.filter(s => s.year === Y - 1 
 
 // P4v: yearly form wobble around the peak – OVR moves ±1–2 once a player sits at his potential (potential itself unchanged)
 const _ageUpBD = ageUp;
-ageUp = async function () { if (S.ovrWob) { const b0 = S.ovrBase || S.ovr; let v = S.ovr - S.ovrWob; v = Math.min(v, Math.max(b0, S.potential || 0)); v = Math.max(v, Math.min(S.ovr, b0)); S.ovr = v; S.ovrWob = 0; } const a = S.age; const r = await _ageUpBD.apply(this, arguments);
+ageUp = async function () { if (S.ovrWob) { const b0 = S.ovrBase || S.ovr; let v = S.ovr - S.ovrWob; v = Math.min(v, Math.max(b0, typeof ovrCap === "function" ? ovrCap() : (S.potential || 0))); v = Math.max(v, Math.min(S.ovr, b0)); S.ovr = v; S.ovrWob = 0; } const a = S.age; const r = await _ageUpBD.apply(this, arguments);
   try { if (S.started && S.pro && S.age > a && S.age >= 21 && S.age <= 33 && S.ovr >= (S.potential || 99) - 0) { const d = [-2, -1, -1, 0, 1, 1, 2][hashStr("wob" + S.name + S.age) % 7];
       if (d) { S.ovrBase = S.ovr; S.ovr = Math.max(1, Math.min(99, S.ovr + d)); S.ovrWob = S.ovr - S.ovrBase; if (typeof updateHeader === "function") updateHeader(); } } } catch (e) {}
   return r; };
@@ -5567,6 +5570,13 @@ let ERA_PENDING = null;
 function eraId() { const e = (typeof S !== "undefined" && S && S.era) || ERA_PENDING || "present"; return ERAS[e] ? e : "present"; }
 function eraCfg() { return ERAS[eraId()]; }
 function eraM(n) { return (+n || 0) * eraCfg().mult; }
+function eraCapFee(modern) {
+  const id = eraId(); if (id === "present" || id === "future") return modern;
+  const y = (typeof yearOf === "function" && typeof S !== "undefined" && S) ? yearOf(S.age) : (eraCfg().born || 2026);
+  const shown = y < 1980 ? 2.5e6 : y < 1990 ? 8e6 : y < 2000 ? 45e6 : y < 2010 ? 100e6 : 150e6;
+  const m = eraCfg().mult || 1;
+  return Math.min(modern, Math.round(shown / m / 1e5) * 1e5);
+}
 function eraOff() { const c = eraCfg(); return c.born ? c.born - ((typeof S !== "undefined" && S && S.birthYear) || 2026) : 0; }
 function eraYearTag(y) { if (eraId() === "present") return ""; const a = y + eraOff(); return ` · ${a}/${String(a + 1).slice(-2)}`; }
 // historically big clubs: strength tweaks (re-applied on start/load; base values remembered)
@@ -6374,8 +6384,23 @@ const ERADB_ERANAT = {
     YUG: { name: "Yugoslavia", str: 84, like: "SRB", from: "SRB,CRO,BIH,SVN,MKD,MNE,KVX,KOS" },
     TCH: { name: "Czechoslovakia", str: 84, like: "CZE", from: "CZE,SVK" },
     GDR: { name: "East Germany", str: 79, like: "GER", from: "" } },
-  "1990s": { YUG: { name: "FR Yugoslavia", str: 80, like: "SRB", from: "SRB,MNE" } } };
+  "1990s": { YUG: { name: "FR Yugoslavia", str: 80, like: "SRB", from: "SRB,MNE,KVX,KOS" } } };
 function _eraNatMap(id) { const E = ERADB_ERANAT[id] || {}, m = {}; for (const [c, d] of Object.entries(E)) d.from.split(",").filter(Boolean).forEach(f => { m[f] = c; }); return m; }
+function eraNatLabel(c) {
+  const id = typeof eraId === "function" ? eraId() : "present";
+  const E = ERADB_ERANAT[id]; if (!E || c == null || c === "") return null;
+  const alias = (typeof NAT_ALIAS !== "undefined" && NAT_ALIAS[c]) || c;
+  const map = _eraNatMap(id);
+  let code = map[alias] || map[c];
+  if (!code) {
+    for (const [k, d] of Object.entries(E)) {
+      if (k === c || k === alias || d.name === c) { code = k; break; }
+      const from = d.from.split(",").filter(Boolean);
+      if (from.some(f => f === c || f === alias || (typeof FIFA_NAT !== "undefined" && FIFA_NAT[f] === c) || (typeof NATIONS_DB !== "undefined" && NATIONS_DB[f] && NATIONS_DB[f].name === c))) { code = k; break; }
+    }
+  }
+  return code && E[code] ? E[code].name : null;
+}
 function eraDbData(id) { if (_eraDbParsed[id]) return _eraDbParsed[id]; const D = ERADB_SRC[id]; if (!D) return null;
   const lg = {}; for (const [k, [ln, txt]] of Object.entries(D.lg)) lg[k] = { name: ln, clubs: _eraDbClubs(txt, D.start) };
   const nat = (D.nat || "").split(";").filter(Boolean).map(s => { const [n, pos, yy, code, ovr, club] = s.split(","); return { code, row: [n.trim(), pos, D.start - (1900 + +yy), club || "—", +ovr] }; });
@@ -6485,9 +6510,13 @@ let ERADB_BORN = null;
 const _freshEraDb = fresh;
 fresh = function () { const f = _freshEraDb.apply(this, arguments); if (ERADB_BORN && f) f.birthYear = ERADB_BORN; return f; };
 // start / load / continue hooks
+function eraDbFixBornText() { const lab = typeof eraNatLabel === "function" ? eraNatLabel(S.nationality) : null;
+  if (lab && lab !== S.nationality) { const ev = (S.events || []).find(e => e.title === "👶 Born"); if (ev && ev.text) ev.text = ev.text.split(S.nationality).join(lab); } }
 const _startGameEraDb = startGame;
 startGame = function () { const el = document.getElementById("c-era"), id = el && ERAS[el.value] ? el.value : "present"; eraDbApply(id);
-  ERADB_BORN = id !== "present" && ERAS[id].born ? ERAS[id].born : null; let r; try { r = _startGameEraDb.apply(this, arguments); } finally { ERADB_BORN = null; } try { if (S && S.started && S.era && S.era !== "present") { S.eraDb = ERADB_V; if (typeof saveGame === "function") saveGame(); } } catch (e) {} return r; };
+  ERADB_BORN = id !== "present" && ERAS[id].born ? ERAS[id].born : null; let r; try { r = _startGameEraDb.apply(this, arguments); } finally { ERADB_BORN = null; } try { if (S && S.started && S.era && S.era !== "present") { S.eraDb = ERADB_V;
+    eraDbFixBornText();
+    if (typeof saveGame === "function") saveGame(); } } catch (e) {} return r; };
 const _loadCareerEraDb = loadCareer;
 // v1 era saves (first release) still count years from 2026: move every stored year (season records, transfer news,
 // results/table keys, text like "class of 2043") onto the era calendar once, then mark the save eraDb 2.
@@ -6504,7 +6533,11 @@ function eraDbFixV1(id) { const L = readSaves(), rec = L.find(x => x.id === id),
 loadCareer = function (id) { try { if (!BUSY) { try { eraDbFixV1(id); } catch (e) {} const rec = readSaves().find(x => x.id === id), st = rec && rec.state;
   if (rec) eraDbApply(st && st.era && st.era !== "present" && st.eraDb ? st.era : "present"); } } catch (e) {} return _loadCareerEraDb.apply(this, arguments); };
 if (typeof continueLegacy === "function") { const _continueLegacyEraDb = continueLegacy;
-  continueLegacy = function () { const r = _continueLegacyEraDb.apply(this, arguments); try { if (!S.era || S.era === "present") eraDbApply("present"); } catch (e) {} return r; }; }
+  continueLegacy = function () { const prevEra = S && S.era; const r = _continueLegacyEraDb.apply(this, arguments); try {
+    if (prevEra && !S.era) S.era = prevEra;
+    if (!S.era || S.era === "present") eraDbApply("present"); else eraDbApply(S.era);
+    eraDbFixBornText();
+  } catch (e) {} return r; }; }
 // ===== P4y: era-appropriate idols. Each era swaps the 4 idols per position; every idol borrows a present-day idol's
 // node / stat / archetype / PlayStyle set ("like"), so crown skills, templates and PlayStyle lookups keep working. =====
 const ERA_IDOLS = {
@@ -6836,7 +6869,7 @@ const esc=function(x){return String(x==null?'':x).replace(/[&<>\"']/g,function(c
 function ensure(){if(!S.started)return;S.weaponState=S.weaponState||{};var w=S.weaponState;w.owned=Array.isArray(w.owned)?w.owned:[];w.levels=w.levels||{};w.branches=w.branches||{};if(!w.signature){var pos=S.position||'ST',pool=KW.filter(function(x){return x[4].split(' ').indexOf(pos)>=0&&!x[5];});var seed=String(S.name||'player')+String(S.birthYear||2026);var h=0;for(var i=0;i<seed.length;i++)h=(h*31+seed.charCodeAt(i))>>>0;var rare=KW.filter(function(x){return x[5];});w.signature=(h%5000===0)?rare[h%2][0]:pool[h%pool.length][0];w.levels[w.signature]=0;w.unlocked=false;}if(w.unlocked===undefined)w.unlocked=Number(w.levels[w.signature]||0)>=1||!!(w.branches[w.signature]&&w.branches[w.signature].level>=1);var L0={};L0[w.signature]=w.unlocked?Math.max(1,Number(w.levels[w.signature]||0)):0;w.levels=L0;w.owned=w.unlocked?[w.signature]:[];if(w.xp){var X0={};X0[w.signature]=w.unlocked?(w.xp[w.signature]||0):0;w.xp=X0;}KW.forEach(function(x){w.branches[x[0]]={level:x[0]===w.signature?w.levels[w.signature]:0};});if(typeof S.skillPoints==='number')S.skillPoints=Math.round(S.skillPoints*100)/100;}
 function level(n){ensure();return Number(S.weaponState.levels[n]||S.weaponState.branches[n].level||0);}
 function has(n){ensure();return S.weaponState.owned.indexOf(n)>=0;}
-function render(){ensure();var c=setOv('Signature Weapons');backHandler=function(){openScreen('more');};var sig=S.weaponState.signature,w=KW.find(function(x){return x[0]===sig;}),lv=level(sig);var out='<div class="nice-card"><h3>Permanent signature weapon</h3><b>'+esc(sig)+(w?' · SIGNATURE':'')+'</b>';if(w)out+='<p style="color:var(--muted)">'+esc(w[2])+'</p>';out+='<p style="color:var(--muted)">One signature weapon per player. It has its own independent five-level branch.</p>';var un=!!S.weaponState.unlocked;out+='<p>'+(un?'Branch level '+lv+'/5':'🔒 Locked – unlock it to awaken the weapon and open its 5-level upgrade path.')+'</p><p>Skill points: '+spFmt(S.skillPoints)+'</p>';if(!un)out+='<button class="act-btn" onclick="window.kingUnlock(\''+esc(sig)+'\')">Unlock · '+KING_UNLOCK_SP+' SP</button>';else if(lv<5)out+='<button class="act-btn" onclick="window.kingUpgrade(\''+esc(sig)+'\')">Upgrade · '+(lv+1)+' SP</button>';else out+='<b>MAX</b>';out+='</div>';c.innerHTML=out;}
+function render(){ensure();var c=setOv('Signature Weapons');backHandler=function(){document.getElementById('overlay').classList.remove('show');if(typeof lyMore==='function')lyMore(true);};var sig=S.weaponState.signature,w=KW.find(function(x){return x[0]===sig;}),lv=level(sig);var out='<div class="nice-card"><h3>Permanent signature weapon</h3><b>'+esc(sig)+(w?' · SIGNATURE':'')+'</b>';if(w)out+='<p style="color:var(--muted)">'+esc(w[2])+'</p>';out+='<p style="color:var(--muted)">One signature weapon per player. It has its own independent five-level branch.</p>';var un=!!S.weaponState.unlocked;out+='<p>'+(un?'Branch level '+lv+'/5':'🔒 Locked – unlock it to awaken the weapon and open its 5-level upgrade path.')+'</p><p>Skill points: '+spFmt(S.skillPoints)+'</p>';if(!un)out+='<button class="act-btn" onclick="window.kingUnlock(\''+esc(sig)+'\')">Unlock · '+KING_UNLOCK_SP+' SP</button>';else if(lv<5)out+='<button class="act-btn" onclick="window.kingUpgrade(\''+esc(sig)+'\')">Upgrade · '+(lv+1)+' SP</button>';else out+='<b>MAX</b>';out+='</div>';c.innerHTML=out;}
 window.kingUnlock=function(n){ensure();var w=S.weaponState;if(n!==w.signature)return toast('One signature weapon per player');if(w.unlocked)return;if(Math.floor((S.skillPoints||0)+1e-9)<KING_UNLOCK_SP)return toast('Need '+KING_UNLOCK_SP+' skill points');S.skillPoints=Math.round((S.skillPoints-KING_UNLOCK_SP)*100)/100;w.unlocked=true;w.owned=[n];w.levels[n]=1;w.branches[n].level=1;S.weaponAwakenPending=true;addEvent('🗡️ Weapon unlocked',n+' unlocked. It awakens in your next match.');render();updateHeader();};
 window.kingUpgrade=function(n){ensure();var lv=level(n),cost=lv+1;if(!has(n)||lv>=5)return;if(Math.floor((S.skillPoints||0)+1e-9)<cost)return toast('Need '+cost+' skill points');S.skillPoints=Math.round((S.skillPoints-cost)*100)/100;S.weaponState.levels[n]=lv+1;S.weaponState.branches[n].level=lv+1;addEvent('Weapon branch upgraded',n+' reached level '+(lv+1));render();updateHeader();};
 var oldOpen=openScreen;openScreen=function(id){if(id==='weapons')return render();return oldOpen(id);};
@@ -6847,7 +6880,7 @@ var oldChance=chance;chance=function(base,node){var p=oldChance(base,node);if(ba
 var oldCal=renderCalendar;renderCalendar=function(){oldCal();var c=document.getElementById('overlay-content'),sea=S.season;if(!c||!sea||sea.done)return;var ds=sea.games.filter(function(g){return !g.res&&!g.cancelled&&g.day!=null;}).map(function(g){return g.day;});if(!ds.length)return;var opts=ds.map(function(d){return '<option value="'+d+'">'+esc(dateStr(d))+'</option>';}).join('');c.insertAdjacentHTML('beforeend','<div class="nice-card"><h3>🗓️ Simulate Until This Date</h3><p style="color:var(--muted)">Important fixtures interrupt simulation so you can make your match decisions.</p><select id="king-sim-day" style="width:100%;padding:10px;background:var(--panel);color:var(--text)">'+opts+'</select><button class="create-btn" style="width:100%" onclick="window.kingSimUntil()">Simulate Until This Date</button></div>');};
 window.kingSimUntil=async function(){if(BUSY||!seasonActive())return;var target=Number(document.getElementById('king-sim-day').value);document.getElementById('overlay').classList.remove('show');setBusy(true);try{var g=nextGame();while(g&&g.day!=null&&g.day<=target){await awardsBefore(g,false);if(g.isKey){setBusy(false);await playGame(g,false);setBusy(true);}else await playGame(g,true);g=nextGame();}if(!nextGame()){await awardsBefore(null,false);await finishSeason(false);}}finally{setBusy(false);updateHeader();renderStats();}};
 var oldGod=toggleGodMode;toggleGodMode=function(){S.godMode=!S.godMode;if(S.godMode)S.godEver=true;addEvent('God Mode',S.godMode?'Enabled':'Disabled');if(S.godMode)godEditor();else openAvatarEditor();updateHeader();};
-var GOD_KEYS=[['ovr','Overall',1,99],['potential','Potential',1,99],['money','Money (€)',0,999999999],['age','Age',0,50],['health','Health',0,100],['form','Form',0,100],['happiness','Happiness',0,100],['looks','Looks',0,100],['skillPoints','Skill points',0,999]];function godEditor(){ensure();var c=setOv('God Mode');backHandler=function(){openScreen('more');};var keys=GOD_KEYS;var h='<div class="nice-card"><h3>Player and career editor</h3>';keys.forEach(function(x){h+='<label style="display:block;margin:8px 0">'+x[1]+'<input id="kg-'+x[0]+'" type="number" min="'+x[2]+'" max="'+x[3]+'" value="'+esc(x[0]==='skillPoints'?spFmt(S.skillPoints):(S[x[0]]||0))+'" style="width:100%;padding:9px;background:var(--panel);color:var(--text)"></label>';});h+='<label>Club <input id="kg-club" value="'+esc(S.club||'')+'"></label><label style="display:block;margin:8px 0">Signature weapon <select id="kg-weapon">'+KW.map(function(w){return '<option '+(S.weaponState.signature===w[0]?'selected':'')+'>'+esc(w[0])+'</option>';}).join('')+'</select></label><label><input type="checkbox" id="kg-cap" '+(S.potentialSurpassed?'checked':'')+'> Allow OVR to surpass potential</label><button class="create-btn" onclick="window.kingSaveGod()">Save God Mode changes</button></div>';c.innerHTML=h;}
+var GOD_KEYS=[['ovr','Overall',1,99],['potential','Potential',1,99],['money','Money (€)',0,999999999],['age','Age',0,50],['health','Health',0,100],['form','Form',0,100],['happiness','Happiness',0,100],['looks','Looks',0,100],['skillPoints','Skill points',0,999]];function godEditor(){ensure();var c=setOv('God Mode');backHandler=function(){document.getElementById('overlay').classList.remove('show');if(typeof lyMore==='function')lyMore(true);};var keys=GOD_KEYS;var h='<div class="nice-card"><h3>Player and career editor</h3>';keys.forEach(function(x){h+='<label style="display:block;margin:8px 0">'+x[1]+'<input id="kg-'+x[0]+'" type="number" min="'+x[2]+'" max="'+x[3]+'" value="'+esc(x[0]==='skillPoints'?spFmt(S.skillPoints):(S[x[0]]||0))+'" style="width:100%;padding:9px;background:var(--panel);color:var(--text)"></label>';});h+='<label>Club <input id="kg-club" value="'+esc(S.club||'')+'"></label><label style="display:block;margin:8px 0">Signature weapon <select id="kg-weapon">'+KW.map(function(w){return '<option '+(S.weaponState.signature===w[0]?'selected':'')+'>'+esc(w[0])+'</option>';}).join('')+'</select></label><label><input type="checkbox" id="kg-cap" '+(S.potentialSurpassed?'checked':'')+'> Allow OVR to surpass potential</label><button class="create-btn" onclick="window.kingSaveGod()">Save God Mode changes</button></div>';c.innerHTML=h;}
 window.kingSaveGod=function(){GOD_KEYS.forEach(function(x){var k=x[0],e=document.getElementById('kg-'+k);if(!e)return;var raw=String(e.value).trim(),n=Number(raw);if(raw===''||!isFinite(n))return;if(k!=='skillPoints')n=Math.round(n);S[k]=Math.max(x[2],Math.min(x[3],n));});if(!document.getElementById('kg-cap').checked&&(S.ovr||0)>(S.potential||0))S.potential=Math.min(99,S.ovr);S.club=document.getElementById('kg-club').value||null;var n=document.getElementById('kg-weapon').value;ensure();var old=S.weaponState.signature,oldLv=Math.max(1,Number(S.weaponState.levels[old]||0)),oldXp=(S.weaponState.xp&&S.weaponState.xp[old])||0;S.weaponState.signature=n;S.weaponState.unlocked=true;S.weaponState.xp=S.weaponState.xp||{};if(old&&old!==n){var oi=S.weaponState.owned.indexOf(old);if(oi>=0)S.weaponState.owned.splice(oi,1);S.weaponState.levels[n]=oldLv;S.weaponState.xp[n]=oldXp;}else{S.weaponState.levels[n]=Math.max(1,Number(S.weaponState.levels[n]||0));}if(S.weaponState.owned.indexOf(n)<0)S.weaponState.owned.push(n);if(!S.weaponState.branches[n])S.weaponState.branches[n]={level:0};S.weaponState.branches[n].level=S.weaponState.levels[n];S.potentialSurpassed=document.getElementById('kg-cap').checked;addEvent('God Mode edit','Player values and signature weapon updated.');updateHeader();renderStats();godEditor();};
 var oldAvatar=openAvatarEditor;openAvatarEditor=function(){if(S.started&&S.godMode)return godEditor();return oldAvatar();};
 if(S.started){ensure();updateHeader();}
@@ -7016,6 +7049,7 @@ renderMoney = function () { const r = _renderMoneyLY.apply(this, arguments); bac
 #menu-btn.ly-gone{display:none!important}
 #overlay-header{padding-left:16px!important}
 #overlay{bottom:calc(56px + env(safe-area-inset-bottom,0px))!important}
+#modal{bottom:calc(56px + env(safe-area-inset-bottom,0px))!important}
 header.ly-hero{justify-content:flex-start;gap:14px;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 10px;align-items:center}
 .ly-avring{--p:50%;flex:none;width:84px;height:84px;border-radius:50%;padding:4px;background:conic-gradient(#00e676 var(--p),#2a3340 0);cursor:pointer}
 .ly-avring .head-av{width:76px;height:76px;border-radius:50%;overflow:hidden;background:#171c24;display:flex;align-items:center;justify-content:center;margin:0}
@@ -7103,7 +7137,8 @@ body.ly-more-open #age-wrap{display:none!important}
 #m-opts button:has(.mm-risk)::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#ffd600}
 #m-opts button:has(.mm-risk.r0)::before{background:#00c853}#m-opts button:has(.mm-risk.r2)::before{background:#ff5252}
 #m-opts button .mm-risk{flex:none;font-size:11px;font-weight:700}
-.modal-box #m-opts{position:sticky;bottom:-32px;background:var(--card);padding-bottom:6px;margin-bottom:-6px}
+.modal-box #m-opts{position:sticky;bottom:0;background:var(--card,#1b2230);padding:8px 0 6px;margin-bottom:0;z-index:2}
+#modal.show ~ #toast{display:none!important}
 #mm-flash{top:calc(env(safe-area-inset-top,0px) + 96px)!important}
 .p1-float{top:calc(env(safe-area-inset-top,0px) + 146px)!important}
 `; document.head.appendChild(s); })();
