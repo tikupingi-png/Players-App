@@ -6844,7 +6844,7 @@ var oldChance=chance;chance=function(base,node){var p=oldChance(base,node);if(ba
 var oldCal=renderCalendar;renderCalendar=function(){oldCal();var c=document.getElementById('overlay-content'),sea=S.season;if(!c||!sea||sea.done)return;var ds=sea.games.filter(function(g){return !g.res&&!g.cancelled&&g.day!=null;}).map(function(g){return g.day;});if(!ds.length)return;var opts=ds.map(function(d){return '<option value="'+d+'">'+esc(dateStr(d))+'</option>';}).join('');c.insertAdjacentHTML('beforeend','<div class="nice-card"><h3>🗓️ Simulate Until This Date</h3><p style="color:var(--muted)">Important fixtures interrupt simulation so you can make your match decisions.</p><select id="king-sim-day" style="width:100%;padding:10px;background:var(--panel);color:var(--text)">'+opts+'</select><button class="create-btn" style="width:100%" onclick="window.kingSimUntil()">Simulate Until This Date</button></div>');};
 window.kingSimUntil=async function(){if(BUSY||!seasonActive())return;var target=Number(document.getElementById('king-sim-day').value);document.getElementById('overlay').classList.remove('show');setBusy(true);try{var g=nextGame();while(g&&g.day!=null&&g.day<=target){await awardsBefore(g,false);if(g.isKey){setBusy(false);await playGame(g,false);setBusy(true);}else await playGame(g,true);g=nextGame();}if(!nextGame()){await awardsBefore(null,false);await finishSeason(false);}}finally{setBusy(false);updateHeader();renderStats();}};
 var oldGod=toggleGodMode;toggleGodMode=function(){S.godMode=!S.godMode;if(S.godMode)S.godEver=true;addEvent('God Mode',S.godMode?'Enabled':'Disabled');if(S.godMode)godEditor();else openAvatarEditor();updateHeader();};
-var GOD_KEYS=[['ovr','Overall',1,99],['potential','Potential',1,99],['money','Money (€)',0,999999999],['age','Age',0,50],['health','Health',0,100],['form','Form',0,100],['happiness','Happiness',0,100],['looks','Looks',0,100],['skillPoints','Skill points',0,999]];function godEditor(){ensure();var c=setOv('God Mode');backHandler=function(){document.getElementById('overlay').classList.remove('show');if(typeof lyMore==='function')lyMore(true);};var keys=GOD_KEYS;var h='<div class="nice-card"><h3>Player and career editor</h3>';keys.forEach(function(x){h+='<label style="display:block;margin:8px 0">'+x[1]+'<input id="kg-'+x[0]+'" type="number" min="'+x[2]+'" max="'+x[3]+'" value="'+esc(x[0]==='skillPoints'?spFmt(S.skillPoints):(S[x[0]]||0))+'" style="width:100%;padding:9px;background:var(--panel);color:var(--text)"></label>';});h+='<label>Club <input id="kg-club" value="'+esc(S.club||'')+'"></label><label style="display:block;margin:8px 0">Signature weapon <select id="kg-weapon">'+KW.map(function(w){return '<option '+(S.weaponState.signature===w[0]?'selected':'')+'>'+esc(w[0])+'</option>';}).join('')+'</select></label><label><input type="checkbox" id="kg-cap" '+(S.potentialSurpassed?'checked':'')+'> Allow OVR to surpass potential</label><button class="create-btn" onclick="window.kingSaveGod()">Save God Mode changes</button></div>';c.innerHTML=h;}
+var GOD_KEYS=[['ovr','Overall',1,99],['potential','Potential',1,99],['money','Money (€)',0,999999999],['age','Age',0,50],['health','Health',1,100],['form','Form',0,100],['happiness','Happiness',0,100],['looks','Looks',0,100],['skillPoints','Skill points',0,999]];function godEditor(){ensure();var c=setOv('God Mode');backHandler=function(){document.getElementById('overlay').classList.remove('show');if(typeof lyMore==='function')lyMore(true);};var keys=GOD_KEYS;var h='<div class="nice-card"><h3>Player and career editor</h3>';keys.forEach(function(x){h+='<label style="display:block;margin:8px 0">'+x[1]+'<input id="kg-'+x[0]+'" type="number" min="'+x[2]+'" max="'+x[3]+'" value="'+esc(x[0]==='skillPoints'?spFmt(S.skillPoints):(S[x[0]]||0))+'" style="width:100%;padding:9px;background:var(--panel);color:var(--text)"></label>';});h+='<label>Club <input id="kg-club" value="'+esc(S.club||'')+'"></label><label style="display:block;margin:8px 0">Signature weapon <select id="kg-weapon">'+KW.map(function(w){return '<option '+(S.weaponState.signature===w[0]?'selected':'')+'>'+esc(w[0])+'</option>';}).join('')+'</select></label><label><input type="checkbox" id="kg-cap" '+(S.potentialSurpassed?'checked':'')+'> Allow OVR to surpass potential</label><button class="create-btn" onclick="window.kingSaveGod()">Save God Mode changes</button></div>';c.innerHTML=h;}
 window.kingSaveGod=function(){GOD_KEYS.forEach(function(x){var k=x[0],e=document.getElementById('kg-'+k);if(!e)return;var raw=String(e.value).trim(),n=Number(raw);if(raw===''||!isFinite(n))return;if(k!=='skillPoints')n=Math.round(n);S[k]=Math.max(x[2],Math.min(x[3],n));});if(!document.getElementById('kg-cap').checked&&(S.ovr||0)>(S.potential||0))S.potential=Math.min(99,S.ovr);S.club=document.getElementById('kg-club').value||null;var n=document.getElementById('kg-weapon').value;ensure();var old=S.weaponState.signature,oldLv=Math.max(1,Number(S.weaponState.levels[old]||0)),oldXp=(S.weaponState.xp&&S.weaponState.xp[old])||0;S.weaponState.signature=n;S.weaponState.unlocked=true;S.weaponState.xp=S.weaponState.xp||{};if(old&&old!==n){var oi=S.weaponState.owned.indexOf(old);if(oi>=0)S.weaponState.owned.splice(oi,1);S.weaponState.levels[n]=oldLv;S.weaponState.xp[n]=oldXp;}else{S.weaponState.levels[n]=Math.max(1,Number(S.weaponState.levels[n]||0));}if(S.weaponState.owned.indexOf(n)<0)S.weaponState.owned.push(n);if(!S.weaponState.branches[n])S.weaponState.branches[n]={level:0};S.weaponState.branches[n].level=S.weaponState.levels[n];S.potentialSurpassed=document.getElementById('kg-cap').checked;addEvent('God Mode edit','Player values and signature weapon updated.');updateHeader();renderStats();godEditor();};
 var oldAvatar=openAvatarEditor;openAvatarEditor=function(){if(S.started&&S.godMode)return godEditor();return oldAvatar();};
 if(S.started){ensure();updateHeader();}
@@ -7379,7 +7379,7 @@ const actPrice = a => a.earn ? 0 : actCost(a.base, a.pct);
 function actCostTxt(a) { const p = actPrice(a), parts = []; if (a.earn) parts.push(`earns ~${eur(actBrandFee())}`); else if (p) parts.push(eur(p)); if (a.en) parts.push(`⚡${a.en}`); else if (a.id === "holiday" && act2().en > 0) parts.push(`⚡+${Math.min(2, act2().en)} back`); return parts.join(" • ") || "free"; }
 // ---- effect helpers: apply and describe ----
 function actFx(o) { const out = [], sg = v => (v > 0 ? "+" : "−") + Math.abs(+(+v).toFixed(2));
-  const st = (k, lbl) => { if (o[k]) { S[k] = clamp((S[k] || 0) + o[k]); out.push(`${sg(o[k])} ${lbl}`); } };
+  const st = (k, lbl) => { if (o[k]) { S[k] = clamp(actNum(S[k], k === "health" ? 70 : 0) + o[k]); out.push(`${sg(o[k])} ${lbl}`); } };
   if (o.ovr) { const b = S.ovr; S.ovr = clamp(S.ovr + o.ovr, 1, ovrCap()); if (S.ovr !== b) out.push(`${sg(S.ovr - b)} OVR`); }
   if (o.sp) { spAdd(o.sp); out.push(`+${o.sp} skill pts`); }
   st("form", "Form"); st("health", "Health"); st("happiness", "Happiness"); st("looks", "Looks"); st("smarts", "Smarts");
@@ -7470,6 +7470,78 @@ YEAR_HOOKS.push(async () => { const old = S.act2; if (old && old.fameY) S.fame =
 // tile badge in More: how many activities (old + new) can still be done this year
 function actTileLeft() { let n = 0; try { n = ACTIVITIES.filter(a => S.age >= a[3] && actLeft(a) > 0 && (a[0] !== "dad" || (typeof dadEx === "function" && dadEx()))).length; } catch (e) {}
   try { n += ACT2.filter(a => !actLock(a) && actLeft2(a) > 0 && a.en <= actEnLeft()).length; } catch (e) {} return n; }
+// ===== P4 DEATH: at 0% health the player dies (Tiku's rule) =====
+// One central watcher (wraps updateHeader, which runs after every action / event / match / year) checks S.health:
+//  - health <= 0 from real damage -> the existing end-of-life flow (cause-of-death event, legacy screen, continue as heir)
+//  - health < 15 -> one "Doctors warn your health is critical" event per dip (re-armed once health is back above 15)
+//  - a save / career seen for the first time with health missing or <= 0 is repaired (70 / 1), never killed
+// Health drops are tagged with their source (activity id, "age", "god", "match") so the cause of death fits.
+// State: S.hpWarn (bool), S.hpSrc (last drain source), S.dead / S.deathAge / S.deathCause (S.dead as in finalChapter).
+const HP_WARN = 15;
+let DEATH_T = null, DEATH_SEEN = null, DEATH_IN = false; // DEATH_SEEN = { id, h }: last health the watcher saw for this career
+const hpNum = v => (v == null || v === "" || isNaN(v) ? null : +v);
+const deathModalOpen = () => { const m = document.getElementById("modal"); return !!(m && m.classList.contains("show")); };
+// tag a health drop caused by fn with src (works for sync and async fns)
+function hpTag(src, fn) { return function () { const h0 = hpNum(S.health), r = fn.apply(this, arguments);
+  const tag = () => { const h1 = hpNum(S.health); if (h0 != null && h1 != null && h1 < h0) S.hpSrc = typeof src === "function" ? src.apply(this, arguments) : src; };
+  if (r && typeof r.then === "function") return r.then(v => { tag(); return v; }); tag(); return r; }; }
+const DEATH_SRC = { party: "night", nightlife: "night", gaming: "night", extra: "train", trainer: "train", age: "age", god: "god", match: "match" };
+function deathCause() { const a = S.age, s = DEATH_SRC[S.hpSrc] || S.hpSrc || "";
+  if (s === "age" || a >= 70) return ["old age", `You passed away peacefully in your sleep at ${a}. Your body had simply given all it had.`];
+  if (s === "night") return ["heart failure", `Heart failure at just ${a}. The late nights and the strain on your body finally caught up with you.`];
+  if (s === "train") return ["exhaustion", `You collapsed from exhaustion at ${a}. You pushed your body far past its limits and it couldn't recover.`];
+  if (s === "match") return ["a collapse on the pitch", `You collapsed during a match at ${a} and couldn't be revived.`];
+  if (a >= 45) return ["a long illness", `You passed away at ${a} after a long illness, with your family by your side.`];
+  return ["a sudden illness", `A sudden illness took you at just ${a}, far too soon.`]; }
+// the end-of-life flow: same shape as finalChapter (S.dead, event, news, final screen, legacy + continue as heir)
+async function playerDies() {
+  if (S.dead || !S.started) return; const [cause, line] = deathCause();
+  S.dead = true; S.deathAge = S.age; S.deathCause = cause; S.health = 0; DEATH_SEEN = { id: S.id, h: 0 };
+  if (!S.retired) { S.retired = true; S.retiredAge = S.age; S.diedPlaying = !!S.club; } S.season = null;
+  let nw = S.money || 0, tier = ""; try { nw = nwTotal(); } catch (e) {} try { tier = legacyTier(legacyScore()); } catch (e) {}
+  addEvent("🕊️ Rest in peace", `${line} Net worth: ${money(nw)}.${tier ? ` Legacy: ${tier}.` : ""}`);
+  (S.news = S.news || []).unshift(`Football mourns ${S.name} (${S.age}), who has died of ${cause}.`);
+  setBusy(true);
+  try { let html = ""; try { html = legacyHtml(true); } catch (e) {}
+    await showDecision("🕊️ Rest in peace", "", [{ label: "See my legacy" }], { html: `<p style="margin-bottom:8px">${esc(line)}</p><p style="margin-bottom:8px;color:var(--muted);font-size:13px">Your estate (${esc(money(nw))}) passes to your heirs.</p>` + html, full: true });
+  } finally { setBusy(false); }
+  try { saveGame(); } catch (e) {} renderLegacy(); updateHeader(); try { renderStats(); } catch (e) {} }
+function deathTry() { DEATH_T = null; if (!S.started || S.dead) return; const h = hpNum(S.health); if (h == null || h > 0) return;
+  if (BUSY || deathModalOpen()) { DEATH_T = setTimeout(deathTry, 150); return; } // finish the current choice / match / year first
+  playerDies(); }
+function deathSchedule() { if (!DEATH_T) DEATH_T = setTimeout(deathTry, 0); }
+function deathWatch() {
+  if (DEATH_IN || !S.started) return; DEATH_IN = true;
+  try { let h = hpNum(S.health); const seen = DEATH_SEEN && DEATH_SEEN.id === S.id ? DEATH_SEEN : null;
+    if (S.dead) { DEATH_SEEN = { id: S.id, h }; return; }
+    if (h == null) { h = seen && seen.h > 0 ? seen.h : 70; S.health = h; } // missing / NaN health (old saves) -> sensible default, never death
+    if (h <= 0 && !seen) { h = 1; S.health = 1; } // a save first seen at 0 (made before this rule) is repaired, not killed
+    if (h <= 0) { S.health = 0; deathSchedule(); }
+    else if (h < HP_WARN && !S.hpWarn) { S.hpWarn = true;
+      addEvent("🩺 Health critical", `Doctors warn your health is critical (${Math.round(h)}). Rest, recovery work and a better diet will help. If it reaches 0, it's over.`);
+      try { toast("🩺 Doctors warn your health is critical"); } catch (e) {} }
+    else if (h > HP_WARN && S.hpWarn) S.hpWarn = false;
+    DEATH_SEEN = { id: S.id, h: hpNum(S.health) };
+  } finally { DEATH_IN = false; } }
+const _updateHeaderDeath = updateHeader;
+updateHeader = function () { const r = _updateHeaderDeath.apply(this, arguments); try { deathWatch(); } catch (e) {} return r; };
+const _setBusyDeath = setBusy;
+setBusy = function (v) { _setBusyDeath(v); if (!v && DEATH_T) { clearTimeout(DEATH_T); DEATH_T = null; deathSchedule(); } };
+// no second death screen from the old-age roll, no actions after death
+const _finalChapterDeath = finalChapter;
+finalChapter = async function () { if (S.dead) return; S.deathCause = "old age"; return _finalChapterDeath.apply(this, arguments); };
+const _doActivityDeath = doActivity;
+doActivity = hpTag(id => id, function (id) { if (S.dead) { toast("Your story is over – continue the family legacy or start a new career"); return; } return _doActivityDeath.apply(this, arguments); });
+retiredYear = hpTag("age", retiredYear);
+playGame = hpTag("match", playGame);
+// God Mode: health minimum is 1 (king_notes GOD_KEYS); typing 0 asks first and only then kills
+if (typeof window.kingSaveGod === "function") { const _kingSaveGodDeath = window.kingSaveGod;
+  window.kingSaveGod = async function () { const e = document.getElementById("kg-health"), raw = e ? String(e.value).trim() : "", n = Number(raw);
+    let die = false; if (raw !== "" && isFinite(n) && Math.round(n) <= 0 && !S.dead) {
+      await showDecision("☠️ Set health to 0?", "Your player will die. This ends the story (you can continue as an heir).", [{ label: "No, set it to 1", effect: () => die = false }, { label: "☠️ Yes, my player dies", effect: () => die = true }]);
+      if (e) e.value = "1"; }
+    const h0 = hpNum(S.health); _kingSaveGodDeath.apply(this, arguments); const h1 = hpNum(S.health); if (h0 != null && h1 != null && h1 < h0) S.hpSrc = "god";
+    if (die) { S.hpSrc = "god"; S.health = 0; updateHeader(); } else if (raw !== "" && isFinite(n) && Math.round(n) <= 0) toast("Health set to 1 (the minimum)"); }; }
 // ===================== P4s: SAVE EXPORT / IMPORT (back up careers) =====================
 // Format: { app: "football-life", kind: "saves", v: 1, date, count, saves: [{ id, updatedAt, state }] }  (large files: { ..., z: "gzip-b64", data })
 // Code (clipboard): "FL1:" + base64(UTF-8 JSON) or "FL1Z:" + base64(gzip(JSON)). Imports never touch existing saves until you confirm.
