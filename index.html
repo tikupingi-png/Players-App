@@ -8014,6 +8014,46 @@ if (typeof lyMore === "function") { const _lyMoreHF = lyMore; lyMore = function 
 .hof-main{flex:1;min-width:0}.hof-main b{font-size:14px}.hof-main small{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hof-you{font-style:normal;font-size:10px;background:var(--accent,#00e676);color:#000;border-radius:8px;padding:0 5px;vertical-align:middle}
 .hof-big{font-size:20px;font-weight:900;flex:none;min-width:34px;text-align:right}`; document.head.appendChild(s); })();
+// ===== P4news: in-game "What's new" (More › What's new, shown once after an update) =====
+// Newest entry first. Version strings sort as text: YYYY.MM.DD plus an optional letter for a second update that day.
+// The last-seen version lives in its own localStorage key, never inside the career saves. A fresh install (no saves) just stores the
+// newest version and is never shown it. Players with saves see it once, after boot has settled (no modal, overlay, video or busy action).
+const WHATS_NEW = [
+  { v: "2026.11.29b", date: "29 Nov 2026", items: [
+    "💾 <b>Back up your careers.</b> Save them to a file or copy a code, then restore them on any device. Changed your mind after an import? <i>Restore last safety copy</i> puts things back.",
+    "🎬 <b>Career moment videos</b> for your debut, first goal, trophy lifts, Ballon d'Or wins and transfer signings. Tap to skip.",
+    "⚡ <b>Faster loading</b>, especially for long careers on older iPhones. The game also saves right after every action, so closing the app won't lose your last move.",
+    "💀 <b>Look after your health.</b> If it hits 0%, your career is over, with a cause of death. Your family legacy can carry on.",
+    "📊 <b>Career Stats page</b> with every season in one table, a rating chart, totals and awards. Find it in More and on the Legacy screen.",
+    "⭐ <b>Man of the Match:</b> rate 8.5 or higher in a club match to earn it, counted per season and over your career. Older careers start counting from their next season.",
+    "🏛️ <b>Hall of Fame</b> in More ranks all your careers by peak rating, goals, trophies or Ballons d'Or. Tap one to see its stats.",
+    "🔧 <b>Fixes:</b> the pro contract message only shows once, defenders now get their clean sheets counted, youth trophies no longer play the trophy-lift video, and the import screen fits small phones."
+  ] }
+];
+const NEWS_KEY = "footballLifeSeenVersion", NEWS_V = WHATS_NEW[0].v;
+function newsSeen() { try { return localStorage.getItem(NEWS_KEY) || ""; } catch (e) { return ""; } }
+function newsMark() { try { localStorage.setItem(NEWS_KEY, NEWS_V); } catch (e) {} }
+function newsHtml() {
+  return WHATS_NEW.map((e, i) => card(`${i === 0 ? "🆕 " : ""}${esc(e.date)}`, `<ul class="nw-list">${e.items.map(t => `<li>${t}</li>`).join("")}</ul>`)).join("") +
+    `<p class="nw-ver">Football Life version ${esc(NEWS_V)}</p>`; }
+function renderNewsScreen() { newsMark(); const c = setOv("What's new"); c.innerHTML = newsHtml(); c.scrollTop = 0; }
+function newsOpenMore() { if (typeof lyBlocked === "function" && lyBlocked()) return; if (typeof lyMore === "function") lyMore(false); renderNewsScreen(); if (typeof lySetTab === "function") lySetTab("more"); }
+// boot: decided from the raw saves text (no parse); the screen waits until the game is idle, and gives up quietly (tries again next boot)
+(function () { let raw = null; try { raw = localStorage.getItem(SAVES_KEY); } catch (e) {}
+  const hasSaves = !!raw && raw.trim() !== "[]" && raw.trim() !== "", seen = newsSeen();
+  if (!hasSaves) { if (!seen || seen < NEWS_V) newsMark(); return; }
+  if (seen && seen >= NEWS_V) return;
+  let tries = 0; const idle = () => { try { return typeof S !== "undefined" && S.started && !(typeof BUSY !== "undefined" && BUSY) && !document.getElementById("modal").classList.contains("show") &&
+      !document.getElementById("overlay").classList.contains("show") && !document.getElementById("cm-ov") && !document.body.classList.contains("menu-open") && document.getElementById("create-screen").classList.contains("hide"); } catch (e) { return false; } };
+  const tick = () => { if (newsSeen() >= NEWS_V) return; if (idle()) { renderNewsScreen(); return; } if (++tries < 60) setTimeout(tick, 500); };
+  setTimeout(tick, 1200); })();
+if (typeof lyMore === "function") { const _lyMoreNW = lyMore; lyMore = function (open) { const r = _lyMoreNW.apply(this, arguments);
+  try { const t = open && document.getElementById("ly-tiles"); if (t && !t.querySelector(".nw-tile")) { const tile = `<button type="button" class="ly-tile nw-tile" onclick="newsOpenMore()"><span class="ic">🆕</span><span>What's new</span><small class="nw-tv">v${esc(NEWS_V)}</small></button>`, row = t.querySelector(".ly-row");
+      if (row) row.insertAdjacentHTML("beforebegin", tile); else t.insertAdjacentHTML("beforeend", tile); } } catch (e) {} return r; }; }
+(function () { const s = document.createElement("style"); s.textContent = `.nw-list{margin:4px 0 0;padding:0;list-style:none}
+.nw-list li{font-size:14px;line-height:1.45;padding:9px 0;border-top:1px solid var(--border,#2a3342)}.nw-list li:first-child{border-top:0;padding-top:2px}
+.nw-ver{text-align:center;font-size:12px;color:var(--muted);margin:10px 0 calc(24px + env(safe-area-inset-bottom,0px))}
+.nw-tile .nw-tv{font-size:9.5px;font-weight:600;color:var(--muted,#8a94a6);line-height:1}`; document.head.appendChild(s); })();
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
  * or append as a parts file after the other parts.
