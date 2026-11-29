@@ -6905,7 +6905,7 @@ function lyTab(s) { if (lyBlocked() || !S.started) return;
 // --- More sheet: the old strip tiles, Legacy, Backstory, Careers & saves, and the full old More page
 function lyMore(open) { document.body.classList.toggle("ly-more-open", !!open);
   if (!open) { if (!document.getElementById("overlay").classList.contains("show")) lySetTab("home"); else lySetTab(LY_CUR || "home"); return; }
-  lySetTab("more"); const left = typeof ACTIVITIES !== "undefined" ? ACTIVITIES.filter(a => S.age >= a[3] && actLeft(a) > 0).length : 0;
+  lySetTab("more"); const left = typeof actTileLeft === "function" ? actTileLeft() : typeof ACTIVITIES !== "undefined" ? ACTIVITIES.filter(a => S.age >= a[3] && actLeft(a) > 0).length : 0;
   const T = [["activities", "🎯", "Activities", left ? left + " left" : ""], ["training", "🌳", "Training", !S.pro ? "🔒" : (S.skillPoints >= 1 ? "SP" : "")], ["legacy", "📜", "Legacy", ""],
     ["search", "🔎", "Search", ""], ["avatar", "🎨", "Avatar", ""], ["backstory", "📖", "Backstory", ""]];
   if (typeof stripTap === "function" && document.querySelector("#strip [data-king-weapons]")) T.push(["weapons", "⚔️", "Weapons", ""]);
@@ -7322,6 +7322,142 @@ function eraNatRebuild() { const sel = document.getElementById("c-nat"), er = do
 (function () { const sel = document.getElementById("c-nat"), er = document.getElementById("c-era"); if (!sel) return;
   sel.onchange = function () { if (COUNTRIES[sel.value] && !COUNTRIES[sel.value].eraNat) sel.dataset.pick = sel.value; fillCities(); };
   if (er) { const prev = er.onchange; er.addEventListener("change", eraNatRebuild); } eraNatRebuild(); })();
+// ===== P4act (Tum): impactful lifestyle activities + audit of the old ones =====
+// New activities live in ACT2 (separate from ACTIVITIES so the old doActivity flow is untouched). Each has a money cost
+// (scaled to your wage; shown through eur() so the era money scale applies) and/or ⚡ energy from a yearly pool, a per-year
+// limit, real effects (OVR / skill points / form / health / happiness / looks / smarts / fame / coach trust / agent /
+// transfer interest / relationships / match edge / injuries) and risks, all spelled out in the event text.
+// Era-aware: labels and mechanics follow the calendar year you are living in (no social media before 2006, no home
+// consoles before 1977, video analysis tools follow the decade). Old saves: every field is created on first use.
+// State: S.act2 {age, n:{id:count}, en, guard, fameY}, S.actBuff [{v, g, src}], S.injury {games, what}, S.actDrop (games).
+const ACT_EN = 10; // ⚡ energy per year
+const actYear = () => { try { return yearOf(S.age) + (typeof eraOff === "function" ? eraOff() : 0); } catch (e) { return 2026; } };
+function act2() { if (!S.act2 || S.act2.age !== S.age) S.act2 = { age: S.age, n: {}, en: 0, guard: 0, fameY: 0 }; const A = S.act2; A.n = A.n || {}; A.en = A.en || 0; A.guard = A.guard || 0; A.fameY = A.fameY || 0; return A; }
+const actEnLeft = () => Math.max(0, ACT_EN - act2().en);
+const actAbroad = () => { try { const k = S.pro && S.club ? leagueKeyOf(S.club) : null; return !!(k && LEAGUES[k] && LEAGUES[k].country !== S.nationality); } catch (e) { return false; } };
+const actWage = () => { try { return S.pro && !S.retired ? wage() : 0; } catch (e) { return 0; } };
+const actCost = (base, pct) => base || pct ? Math.round(Math.max(base || 0, (pct || 0) * actWage()) / 10) * 10 : 0;
+const actPartner = () => (S.people || []).find(p => p.cat === "partner" && !p.ex && !p.dead);
+// era variants: [fromYear, icon, label, blurb] – the last matching row wins
+const ACT2 = [
+  { id: "trainer", age: 15, club: 1, en: 2, lim: 2, base: 3000, pct: 0.03, v: [[0, "🏃", "Private fitness coach", "One-to-one sessions after training."], [1990, "🏋️‍♂️", "Personal trainer", "One-to-one strength & speed work."]] },
+  { id: "recovery", age: 14, en: 1, lim: 3, base: 500, pct: 0.005, v: [[0, "🧖", "Stretching & sauna", "Loosen up, sweat it out."], [1990, "🧘", "Yoga & recovery", "Mobility, stretching, ice baths."], [2010, "🧊", "Yoga & cryotherapy", "Mobility work and the cryo chamber."]] },
+  { id: "nutrition", age: 16, en: 1, lim: 1, base: 2000, pct: 0.02, v: [[0, "🥩", "Diet plan from the club doctor", "Steak, pasta, fewer pints."], [1990, "🥗", "Nutritionist", "A proper diet plan for the season."], [2010, "🥗", "Personal chef & nutritionist", "Every meal measured."]] },
+  { id: "film", age: 12, club: 1, en: 1, lim: 2, base: 0, pct: 0, v: [[0, "📋", "Tactics board with the coach", "Magnets, chalk and next week's opponent."], [1985, "📼", "Match tapes study", "Rewind, pause, learn."], [2010, "🎞️", "Video analysis", "Clips of you and the next opponent on a tablet."], [2040, "🤖", "AI match analysis", "The AI breaks down every touch."]] },
+  { id: "mentor", age: 24, pro: 1, en: 2, lim: 1, base: 0, pct: 0, v: [[0, "🧑‍🏫", "Mentor an academy kid", "Pass on what you know."]] },
+  { id: "foundation", age: 20, en: 1, lim: 1, base: 10000, pct: 0.05, v: [[0, "🎗️", "Charity work", "Fund and front a local cause."], [2000, "🎗️", "Your charity foundation", "Fund and front your own foundation."]] },
+  { id: "brand", age: 17, en: 2, lim: 2, earn: 1, v: [[0, "📰", "Newspaper column & adverts", "Lend your name to the papers and a poster campaign."], [1985, "📺", "TV advert & magazine shoot", "Smile for the cameras."], [2006, "📱", "Social media & brand deals", "Sponsored posts and brand campaigns."], [2040, "🕶️", "Holo-stream brand deals", "Sponsored holo-streams to millions."]] },
+  { id: "nightlife", age: 18, en: 1, lim: 3, base: 800, pct: 0.01, v: [[0, "🕺", "Disco night", "Flares, drinks and dancing till late."], [1985, "🍸", "Night out at a club", "VIP table, late finish."]] },
+  { id: "gaming", age: 8, en: 1, lim: 3, base: 100, pct: 0, v: [[0, "🎯", "Pinball & table football", "Hours at the arcade down the road."], [1977, "🕹️", "Video games", "Arcade machines and the home console."], [1993, "🎮", "Football video games", "Play yourself on the console."], [2008, "🎮", "Online gaming & streaming", "Online matches, maybe a stream."], [2040, "🥽", "VR gaming", "Full-dive football sims."]] },
+  { id: "language", age: 12, en: 2, lim: 1, base: 1500, pct: 0.01, v: [[0, "🗣️", "Language lessons", "Learn another language."], [2010, "🗣️", "Language lessons (app + tutor)", "Learn another language."]] },
+  { id: "meditation", age: 12, en: 1, lim: 2, base: 0, pct: 0, v: [[0, "🌅", "Quiet time & breathing", "Switch off, slow down."], [1990, "🧘‍♂️", "Meditation", "Calm mind, clear head."], [2010, "🧘‍♂️", "Meditation & sports psychologist", "Mental skills for big games."]] },
+  { id: "golf", age: 16, en: 1, lim: 2, base: 1200, pct: 0.01, v: [[0, "⛳", "Round of golf", "18 holes with friends or your agent."]] },
+  { id: "holiday", age: 18, en: 0, lim: 1, base: 4000, pct: 0.04, v: [[0, "🏖️", "Package holiday", "Sun, sea and a fortnight off."], [1985, "🏖️", "Holiday", "Two weeks off, far away."], [2000, "🏝️", "Luxury holiday", "Private villa, no football."]] }
+];
+// sci-fi variants (2040+) only in the Future era: a present-day career's calendar also runs into the 2040s
+const actFut = () => typeof eraId === "function" && eraId() === "future";
+function actV(a) { const y = actYear(), fut = actFut(); let r = a.v[0]; a.v.forEach(x => { if (y >= x[0] && (x[0] < 2040 || fut)) r = x; }); return { ic: r[1], name: r[2], blurb: r[3] }; }
+const actSocial = () => actYear() >= 2006;
+function actBrandFee() { const f = S.fame || 0; return Math.round((1500 + f * 600 + Math.max(0, S.ovr - 60) * 900) * (actSocial() ? 1.5 : 1) / 10) * 10; }
+const actLeft2 = a => a.lim - (act2().n[a.id] || 0);
+function actLock(a) { if (S.age < a.age) return `Available from age ${a.age}`; if (a.club && !S.club) return "Needs a club";
+  if (a.pro && (!S.pro || S.retired)) return "Needs to be a pro player"; if (a.id === "brand" && !S.pro && (S.fame || 0) < 10) return "Needs a pro contract or fame 10";
+  if (a.id === "mentor" && S.ovr < 60) return "Needs OVR 60"; return null; }
+const actPrice = a => a.earn ? 0 : actCost(a.base, a.pct);
+function actCostTxt(a) { const p = actPrice(a), parts = []; if (a.earn) parts.push(`earns ~${eur(actBrandFee())}`); else if (p) parts.push(eur(p)); if (a.en) parts.push(`⚡${a.en}`); else if (a.id === "holiday") parts.push("⚡+2 back"); return parts.join(" • ") || "free"; }
+// ---- effect helpers: apply and describe ----
+function actFx(o) { const out = [], sg = v => (v > 0 ? "+" : "−") + Math.abs(+(+v).toFixed(2));
+  const st = (k, lbl) => { if (o[k]) { S[k] = clamp((S[k] || 0) + o[k]); out.push(`${sg(o[k])} ${lbl}`); } };
+  if (o.ovr) { const b = S.ovr; S.ovr = clamp(S.ovr + o.ovr, 1, ovrCap()); if (S.ovr !== b) out.push(`${sg(S.ovr - b)} OVR`); }
+  if (o.sp) { spAdd(o.sp); out.push(`+${o.sp} skill pts`); }
+  st("form", "Form"); st("health", "Health"); st("happiness", "Happiness"); st("looks", "Looks"); st("smarts", "Smarts");
+  if (o.fame) { S.fame = clamp((S.fame || 0) + o.fame); if (o.fame > 0) act2().fameY += o.fame; out.push(`${sg(o.fame)} Fame`); }
+  if (o.trust && S.clubInfo) { S.clubInfo.trust = clamp(S.clubInfo.trust + o.trust); out.push(`${sg(o.trust)} coach trust`); }
+  if (o.fans) { S.fanRep = (S.fanRep || 0) + o.fans; out.push(`${sg(o.fans)} fan rep`); }
+  if (o.agRep && S.agent) { agentRep(o.agRep); out.push(`${sg(o.agRep)} agent reputation`); }
+  if (o.agTrust && S.agent) { agentTrust(o.agTrust); out.push(`${sg(o.agTrust)} agent trust`); }
+  if (o.money) { S.money += o.money; out.push(`${o.money > 0 ? "+" : "−"}${eur(Math.abs(o.money))}`); }
+  if (o.buff) { S.actBuff = (S.actBuff || []).concat([{ v: o.buff[0], g: o.buff[1], src: o.buff[2] || "" }]); out.push(`${o.buff[0] > 0 ? "+" : "−"}${Math.abs(o.buff[0])}% match success for ${o.buff[1]} games`); }
+  return out.join(", "); }
+const actGuardMul = () => Math.max(0.4, 1 - act2().guard * 0.3) * (1 + Math.max(0, 70 - (S.health || 70)) / 50); // recovery work lowers, poor health raises injury risk
+function actInjure(g, what) { const n = Math.max(1, g); S.injury = { games: Math.max(n, (S.injury && S.injury.games) || 0), what, age: S.age }; return `🤕 Injured: ${what}, out for ${n} game${n > 1 ? "s" : ""}`; }
+function actHeal(n) { if (!S.injury || !S.injury.games) return ""; S.injury.games -= n; if (S.injury.games <= 0) { S.injury = null; return "🩹 injury healed"; } return `🩹 injury ${n} game${n > 1 ? "s" : ""} shorter`; }
+const rr = () => Math.random();
+// ---- the activities ----
+const ACT2_RUN = {
+  trainer() { const parts = [actFx({ sp: 0.35, health: 2 })]; if (rr() < 0.45) parts.push(actFx({ ovr: 1 }));
+    if (rr() < 0.12 * actGuardMul()) parts.push(actInjure(R(1, 2), "muscle strain from overtraining"), actFx({ form: -3 })); return ["Hard work, paid for.", parts]; },
+  recovery() { const A = act2(); A.guard = Math.min(2, A.guard + 1); const parts = [actFx({ health: 4, form: 2 }), "lower injury risk this year"]; const h = actHeal(1); if (h) parts.push(h);
+    if (rr() < 0.3) parts.push(actFx({ happiness: -1 }) + " (so boring)"); return ["Your body thanks you.", parts]; },
+  nutrition() { const A = act2(); A.guard = Math.min(2, A.guard + 1); return ["No more chips after matches.", [actFx({ health: 5, looks: 2, happiness: -3, buff: [1.5, 10, "diet"] }), "lower injury risk this year"]]; },
+  film() { return [S.pro ? "You know their full-back's weak side now." : "You start to see the game differently.", [actFx({ smarts: 2, trust: 1, happiness: -2, buff: [2.5, 5, "film"] })]]; },
+  mentor() { const parts = [actFx({ trust: 4, happiness: 3, smarts: 1, fame: 1, fans: 2, form: -2 })];
+    if (rr() < 0.15) { S.actDrop = 1; parts.push("⚠️ the kid was so sharp the coach starts him instead of you next game"); } return ["The kid hangs on your every word.", parts]; },
+  foundation() { if (rr() < 0.12) return ["The press call it a PR stunt.", [actFx({ happiness: -2, fans: 1 })]];
+    return [`The ${S.city} community loves it.`, [actFx({ fame: 2, happiness: 5, fans: 3, agRep: 2, trust: 1 })]]; },
+  brand() { const soc = actSocial(), fee = actBrandFee(), parts = [actFx({ money: fee, fame: soc ? 2 : 1, happiness: 1, form: -3 })];
+    if (rr() < (soc ? 0.18 : 0.12)) { parts.push((soc ? "⚠️ a post backfires – fans furious" : "⚠️ an awkward interview makes the back pages") + ": " + actFx({ trust: -5, happiness: -4, fame: -1, agTrust: -2 })); }
+    return [soc ? "The likes roll in." : "Your face is on every billboard.", parts]; },
+  nightlife() { const p = actPartner(), parts = [actFx({ happiness: 7, health: -2 })]; if (p) { p.closeness = clamp(p.closeness + 4); parts.push(`+4 closeness with ${p.name}`); }
+    if (rr() < 0.22) { parts.push("⚠️ tabloid scandal: " + actFx({ trust: -5, form: -4, fame: -1 })); S.news = S.news || []; S.news.unshift(`${S.name} spotted stumbling out of a nightclub at 4am.`); }
+    if (rr() < 0.06 * actGuardMul()) parts.push(actInjure(R(1, 3), "twisted ankle on the dance floor")); return ["What a night.", parts]; },
+  gaming() { const parts = [actFx({ happiness: 4, health: -1 })]; if (rr() < 0.4) parts.push(actFx({ smarts: 1 }));
+    if (rr() < 0.25) parts.push("late night: " + actFx({ form: -3 }));
+    if (actYear() >= 2008 && S.pro && rr() < 0.15) parts.push("your stream goes viral: " + actFx({ fame: 1 })); return ["Just one more game…", parts]; },
+  language() { const parts = [actFx({ smarts: 2, agRep: 1 })]; let n = 0; const myK = S.club ? leagueKeyOf(S.club) : null; S.interest = S.interest || {};
+    try { allClubs().filter(t => LEAGUES[t.league].country !== S.nationality && t.league !== myK && !transferBan(t.name)).sort((a, b) => (S.interest[b.name] || 0) - (S.interest[a.name] || 0)).slice(0, 8)
+      .forEach(t => { S.interest[t.name] = clamp((S.interest[t.name] || 20) + 6); S.interest[t.name + "_d"] = (S.interest[t.name + "_d"] || 0) + 6; n++; }); } catch (e) {}
+    if (n) parts.push(`+6 interest from ${n} clubs abroad`);
+    if (actAbroad()) parts.push("settling in abroad: " + actFx({ happiness: 4, trust: 3 })); else parts.push(actFx({ happiness: -1 })); return ["Hard work, but doors open.", parts]; },
+  meditation() { const half = rr() < 0.25; return [half ? "You couldn't switch off today." : "Calm. Focused.", [actFx(half ? { happiness: 1, form: 1 } : { happiness: 3, form: 3, buff: [1.5, 4, "calm"] })]]; },
+  golf() { const parts = [actFx({ happiness: 5, health: 2, form: -1 })]; if (S.agent) parts.push(actFx({ agTrust: 3 }) + ` (a round with ${S.agent.name})`);
+    else { const f = (S.people || []).find(p => p.cat === "friends" || p.cat === "club"); if (f) { f.closeness = clamp((f.closeness || 50) + 4); parts.push(`+4 closeness with ${f.name}`); } }
+    if (rr() < 0.1 * actGuardMul()) parts.push(actInjure(1, "tweaked back")); return ["Fore!", parts]; },
+  holiday() { const A = act2(); A.en = Math.max(0, A.en - 2); const p = actPartner(), parts = [actFx({ happiness: 10, health: 6, form: -5, buff: [-2, 4, "rusty"] }), "+2 ⚡ energy back"];
+    if (p) { p.closeness = clamp(p.closeness + 8); parts.push(`+8 closeness with ${p.name}`); } if (S.injury) { S.injury = null; parts.push("🩹 injury healed"); }
+    if ((S.fame || 0) >= 20 && rr() < 0.15) parts.push("⚠️ paparazzi shots on a yacht during pre-season: " + actFx({ trust: -3 })); return ["Switched off completely.", parts]; }
+};
+function doAct2(id) {
+  if (BUSY) return; const a = ACT2.find(x => x.id === id); if (!a) return; const lock = actLock(a); if (lock) { toast("🔒 " + lock); return; }
+  if (actLeft2(a) <= 0) { toast("Done for this year"); return; } if (a.en > actEnLeft()) { toast(`⚡ Not enough energy (${actEnLeft()}/${ACT_EN} left this year)`); return; }
+  const price = actPrice(a); if (price && S.money < price) { toast(`💸 You can't afford it (${eur(price)})`); return; }
+  const A = act2(); A.n[id] = (A.n[id] || 0) + 1; A.en += a.en || 0; if (price) S.money -= price;
+  const v = actV(a), [flav, parts] = ACT2_RUN[id](); const cost = [price ? `cost ${eur(price)}` : "", a.en ? `⚡−${a.en}` : ""].filter(Boolean).join(", ");
+  addEvent(`${v.ic} ${v.name}`, `${flav} ${parts.filter(Boolean).join("; ")}.${cost ? ` (${cost})` : ""}`); updateHeader(); renderStats();
+  if (document.getElementById("ov-title").textContent === "Activities") renderActivities(); else openScreen("more"); }
+function act2Html() { const A = act2(), rows = ACT2.map(a => { const lock = actLock(a), left = actLeft2(a), v = actV(a), noEn = !lock && left > 0 && a.en > actEnLeft();
+    return `<div class="act-row ${lock || left <= 0 || noEn ? "locked" : ""}" onclick="doActivity('${a.id}')"><span class="ic">${lock ? "🔒" : v.ic}</span><div style="flex:1"><b>${esc(v.name)}</b><br><span style="font-size:12px;color:var(--muted)">${lock ? lock : `${esc(v.blurb)} • ${actCostTxt(a)} • ${left}/${a.lim} left${noEn ? " • no energy" : ""}`}</span></div></div>`; }).join("");
+  const buff = (S.actBuff || []).reduce((s, b) => s + b.v, 0), inj = S.injury && S.injury.games ? ` • 🤕 out ${S.injury.games} game${S.injury.games > 1 ? "s" : ""}` : "";
+  return `<div class="md-h" style="margin-top:12px">✨ Lifestyle & career • ⚡ ${actEnLeft()}/${ACT_EN} energy${buff ? ` • match edge ${buff > 0 ? "+" : ""}${+buff.toFixed(1)}%` : ""}${inj}</div>${rows}`; }
+const _activitiesHtmlA2 = activitiesHtml;
+activitiesHtml = function () { return _activitiesHtmlA2() + act2Html(); };
+// ---- audit of the original activities: give the cosmetic ones a real effect (text appended to their event) ----
+const _doActivityA2 = doActivity;
+doActivity = function (id) { if (ACT2_RUN[id]) return doAct2(id);
+  const a = (typeof ACTIVITIES !== "undefined" ? ACTIVITIES : []).find(x => x[0] === id), before = a ? actLeft(a) : 0, ev0 = S.events && S.events[0]; _doActivityA2(id);
+  if (!a || actLeft(a) >= before) return; const e = S.events && S.events[0]; if (!e || e === ev0) return; let add = "";
+  if (id === "charity") add = actFx({ fame: 1, fans: 2 });
+  else if (id === "rest") add = actHeal(2);
+  else if (id === "tv" && S.club && S.age >= 12) add = actFx({ buff: [1, 2, "tv"] });
+  else if (id === "party" && S.club && S.age >= 16 && Math.random() < 0.15) add = "hangover: " + actFx({ form: -3 });
+  if (add) { e.text += ` (${add})`; renderTimeline(); } };
+// ---- match hooks: injuries / dropped keep you out, match edge counts down, poor health hurts ----
+const _selectChanceA2 = selectChance;
+selectChance = function () { const c = _selectChanceA2(); if (typeof MM_FORCE !== "undefined" && MM_FORCE) return c; if ((S.injury && S.injury.games > 0) || S.actDrop > 0) return 0; return c; };
+const _chanceA2 = chance;
+chance = function (base, node) { const c = _chanceA2(base, node); if (base >= 100) return c; let add = (S.actBuff || []).reduce((s, b) => s + b.v, 0);
+  add = Math.max(-6, Math.min(6, add)); if ((S.health || 70) < 55) add -= Math.min(4, (55 - S.health) * 0.1); return add ? Math.max(0.05, Math.min(0.97, c + add / 100)) : c; };
+const _playGameA2 = playGame;
+playGame = async function (g, sim) { const inj = S.injury && S.injury.games > 0, drop = S.actDrop > 0; await _playGameA2(g, sim);
+  try { if (inj && S.injury) { S.injury.games--; if (S.injury.games <= 0) { S.injury = null; addEvent("🩹 Fit again", "You're back in contention for selection."); } }
+    if (drop) S.actDrop = Math.max(0, S.actDrop - 1);
+    if (S.actBuff && S.actBuff.length && g.res && g.res.played) S.actBuff = S.actBuff.map(b => ({ ...b, g: b.g - 1 })).filter(b => b.g > 0); } catch (e) {} };
+// ---- yearly: fame earned through activities carries over the yearly fame recompute; counters / buffs reset ----
+YEAR_HOOKS.push(async () => { const old = S.act2; if (old && old.fameY) S.fame = Math.min(100, (S.fame || 0) + Math.min(4, old.fameY));
+  S.act2 = { age: S.age, n: {}, en: 0, guard: 0, fameY: 0 }; S.actBuff = []; S.actDrop = 0; if (S.injury) { S.injury = null; } });
+// tile badge in More: how many activities (old + new) can still be done this year
+function actTileLeft() { let n = 0; try { n = ACTIVITIES.filter(a => S.age >= a[3] && actLeft(a) > 0 && (a[0] !== "dad" || (typeof dadEx === "function" && dadEx()))).length; } catch (e) {}
+  try { n += ACT2.filter(a => !actLock(a) && actLeft2(a) > 0 && a.en <= actEnLeft()).length; } catch (e) {} return n; }
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
  * or append as a parts file after the other parts.
