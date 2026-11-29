@@ -7784,6 +7784,76 @@ renderSaveList = function () { const r = _renderSaveListSV.apply(this, arguments
     };
   }
 })();
+// ===== P4stats: Career stats page (More › Career stats, and a button on the Legacy / retirement screen) =====
+// Built only when opened, from data the game already stores; nothing runs at boot or per action.
+//  S.seasons[] rows {year, age, club, apps, goals, assists, cs, avg, motm, ovr, trophies[names], awards[], half, loan, review{league}}
+//  S.stats (career totals), S.intl (caps/goals), S.intlTrophies[], S.awards[] ("<icon> <name> (Age n)"), S.peakOvr
+// Older saves with missing fields show "–" instead of throwing.
+const stNum = v => typeof v === "number" && isFinite(v);
+const stD = v => (v === undefined || v === null || v === "" || (typeof v === "number" && !isFinite(v))) ? "–" : esc(String(v));
+function stLeague(s) { if (s && s.review && s.review.league) return s.review.league;
+  try { const t = typeof teamObj === "function" && s && s.club ? teamObj(s.club) : null; const L = t && t.league && typeof LEAGUES !== "undefined" ? LEAGUES[t.league] : null; return L && L.name || null; } catch (e) { return null; } }
+function stAwardsList(st) { const out = {}, order = [];
+  (Array.isArray(st.awards) ? st.awards : []).forEach(a => { if (typeof a !== "string") return; const m = a.match(/^(.*?)\s*\(Age (\d+)\)\s*$/), name = (m ? m[1] : a).trim(), age = m ? +m[2] : null;
+    if (!out[name]) { out[name] = { name, ages: [] }; order.push(name); } out[name].ages.push(age); });
+  const rank = n => /Ballon d'Or$/.test(n) && !/2nd|3rd/.test(n) ? 0 : /Ballon/.test(n) ? 1 : /Kopa|Yashin/.test(n) ? 2 : /Golden (Boot|Ball|Glove)/.test(n) ? 3 : /Player of the Season/.test(n) ? 4 : /Team of the Season/.test(n) ? 5 : 6;
+  return order.map(n => out[n]).sort((a, b) => rank(a.name) - rank(b.name)); }
+function stTrophies(st) { const out = {}, order = [], add = (name, age, where, intl) => { if (!name) return; if (!out[name]) { out[name] = { name, list: [], intl }; order.push(name); } out[name].list.push({ age, where }); };
+  (Array.isArray(st.seasons) ? st.seasons : []).forEach(s => (Array.isArray(s && s.trophies) ? s.trophies : []).forEach(t => add(typeof t === "string" ? t : t && t.name, s.age, s.club, false)));
+  (Array.isArray(st.intlTrophies) ? st.intlTrophies : []).forEach(t => t && add(t.name, t.age, st.nationality, true));
+  return order.map(n => out[n]).sort((a, b) => b.list.length - a.list.length); }
+function stChart(rows, st) { const pts = []; rows.forEach(s => { if (stNum(s.age) && stNum(s.ovr)) { const l = pts[pts.length - 1]; if (l && l.a === s.age) l.o = s.ovr; else pts.push({ a: s.age, o: s.ovr }); } });
+  if (stNum(st.age) && stNum(st.ovr) && !st.retired && (!pts.length || st.age > pts[pts.length - 1].a)) pts.push({ a: st.age, o: st.ovr, now: true });
+  if (pts.length < 2) return `<p style="color:var(--muted);font-size:13px">The chart appears after two seasons.</p>`;
+  const W = 340, H = 150, L = 28, R = 8, T = 10, B = 22, a0 = pts[0].a, a1 = pts[pts.length - 1].a, lo = Math.max(0, Math.floor(Math.min(...pts.map(p => p.o)) / 10) * 10), hi = Math.min(100, Math.ceil(Math.max(...pts.map(p => p.o)) / 10) * 10 || 10);
+  const x = a => L + (a1 === a0 ? 0 : (a - a0) / (a1 - a0) * (W - L - R)), y = o => T + (hi === lo ? 0 : (hi - o) / (hi - lo) * (H - T - B));
+  let g = ""; for (let v = lo; v <= hi; v += (hi - lo > 40 ? 20 : 10)) g += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#2a3342" stroke-width="1"/><text x="${L - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${v}</text>`;
+  const peak = pts.reduce((m, p) => p.o > m.o ? p : m, pts[0]);
+  return `<svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="OVR by age">${g}<text x="${L}" y="${H - 6}">Age ${a0}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">Age ${a1}</text>
+<polyline fill="none" stroke="#00e676" stroke-width="2.2" stroke-linejoin="round" points="${pts.map(p => x(p.a).toFixed(1) + "," + y(p.o).toFixed(1)).join(" ")}"/>
+<circle cx="${x(peak.a).toFixed(1)}" cy="${y(peak.o).toFixed(1)}" r="4" fill="#ffd600"/><text x="${Math.min(W - R - 40, Math.max(L + 2, x(peak.a) - 20)).toFixed(1)}" y="${Math.max(T + 8, y(peak.o) - 7).toFixed(1)}" fill="#ffd600">Peak ${peak.o}</text></svg>`; }
+function careerStatsHtml(st) { st = st || S; const rows = Array.isArray(st.seasons) ? st.seasons.filter(s => s && typeof s === "object") : [];
+  const gk = st.position === "GK", tot = st.stats || {};
+  // totals
+  let sApps = 0, sAvgW = 0; rows.forEach(s => { if (stNum(s.apps) && stNum(s.avg) && s.apps > 0) { sApps += s.apps; sAvgW += s.avg * s.apps; } });
+  const clubs = new Set(rows.map(s => s.club).filter(Boolean)).size, seasons = new Set(rows.map(s => s.age ?? s.year)).size;
+  const tro = stTrophies(st), aw = stAwardsList(st), nT = tro.reduce((a, t) => a + t.list.length, 0), nA = aw.reduce((a, t) => a + t.ages.length, 0);
+  const peak = Math.max(stNum(st.peakOvr) ? st.peakOvr : 0, stNum(st.ovr) ? st.ovr : 0, ...rows.map(s => stNum(s.ovr) ? s.ovr : 0));
+  const I = st.intl || {}, box = (v, l) => `<div class="st-box"><b>${stD(v)}</b><span>${l}</span></div>`;
+  let h = card(`📊 ${esc(st.name || "Player")}${st.retired ? " – final career" : ""}`, `<p style="color:var(--muted);font-size:12px">${stD(st.position)} • ${stD(st.nationality)}${st.retired ? ` • retired at ${stD(st.retiredAge ?? st.age)}` : ` • age ${stD(st.age)}`}</p>
+<div class="st-grid">${box(seasons, "Seasons")}${box(clubs, "Clubs")}${box(tot.apps, "Apps")}${box(tot.proApps, "Pro apps")}${box(tot.goals, "Goals")}${box(tot.assists, "Assists")}${gk ? box(tot.cleanSheets, "Clean sheets") : ""}${box(sApps ? (sAvgW / sApps).toFixed(2) : null, "Avg rating")}${box(peak || null, "Peak OVR")}${box(nT, "Trophies")}${box(nA, "Awards")}${box(I.caps, "Caps")}${box(I.caps ? I.goals : null, "Int. goals")}</div>`);
+  // season table
+  const th = `<tr><th>Age</th><th>Club</th><th>League</th><th>Apps</th><th>G</th><th>A</th>${gk ? "<th>CS</th>" : ""}<th>Avg</th><th>OVR</th><th>Trophies</th></tr>`;
+  const tr = rows.map(s => { const lg = stLeague(s), t = (Array.isArray(s.trophies) ? s.trophies : []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean);
+    return `<tr><td>${stD(s.age)}${s.half ? "<sup>½</sup>" : ""}</td><td>${stD(s.club)}${s.loan ? " <i>(loan)</i>" : ""}</td><td>${stD(lg)}</td><td>${stD(s.apps)}</td><td>${stD(s.goals)}</td><td>${stD(s.assists)}</td>${gk ? `<td>${stD(s.cs)}</td>` : ""}<td>${stNum(s.avg) && s.apps ? s.avg.toFixed(2) : "–"}</td><td>${stD(s.ovr)}</td><td>${t.length ? t.map(esc).join(", ") : "–"}</td></tr>`; }).join("");
+  h += card("📅 Season by season", rows.length ? `<div class="st-wrap"><table class="st-tbl"><thead>${th}</thead><tbody>${tr}</tbody></table></div><p class="st-note">½ = part of a season (mid-season move). Swipe sideways for all columns.</p>` : `<p style="color:var(--muted)">No completed seasons yet.</p>`);
+  h += card("📈 OVR over time", stChart(rows, st));
+  h += card("🏆 Trophy cabinet", tro.length ? tro.map(t => `<div class="hl"><b>${esc(t.name)}</b>${t.list.length > 1 ? ` ×${t.list.length}` : ""}<div class="st-sub">${t.list.map(x => `age ${stD(x.age)}${x.where ? " • " + esc(x.where) : ""}`).join("; ")}</div></div>`).join("") : `<p style="color:var(--muted)">No trophies yet.</p>`);
+  h += card("🎖️ Awards", aw.length ? aw.map(a => `<div class="hl"><b>${esc(a.name)}</b>${a.ages.length > 1 ? ` ×${a.ages.length}` : ""}<div class="st-sub">${a.ages.map(x => x === null ? "–" : "age " + x).join(", ")}</div></div>`).join("") : `<p style="color:var(--muted)">No awards yet.</p>`);
+  return h; }
+function renderCareerStats(from) { if (typeof S === "undefined" || !S.started) return; const c = setOv("Career stats");
+  try { c.innerHTML = careerStatsHtml(S); } catch (e) { c.innerHTML = card("📊 Career stats", `<p style="color:var(--muted)">Couldn't read this career's stats.</p>`); }
+  c.scrollTop = 0; if (from === "legacy") backHandler = () => renderLegacy(); }
+function stOpenMore() { if (typeof lyBlocked === "function" && lyBlocked()) return; if (typeof lyMore === "function") lyMore(false); renderCareerStats(); if (typeof lySetTab === "function") lySetTab("more"); }
+// hooks: a tile in the More sheet, a button on the Legacy / retirement screen (also reached from the player's name)
+if (typeof lyMore === "function") { const _lyMoreST = lyMore; lyMore = function (open) { const r = _lyMoreST.apply(this, arguments);
+  try { const t = open && document.getElementById("ly-tiles"); if (t && !t.querySelector(".st-tile")) { const tile = `<button type="button" class="ly-tile st-tile" onclick="stOpenMore()"><span class="ic">📊</span><span>Career stats</span></button>`, row = t.querySelector(".ly-row"), leg = t.querySelector(".ly-tile[onclick*=legacy]");
+    if (leg) leg.insertAdjacentHTML("afterend", tile); else if (row) row.insertAdjacentHTML("beforebegin", tile); else t.insertAdjacentHTML("beforeend", tile); } } catch (e) {} return r; }; }
+if (typeof renderLegacy === "function") { const _renderLegacyST = renderLegacy; renderLegacy = function () { const r = _renderLegacyST.apply(this, arguments);
+  try { const c = document.getElementById("overlay-content"); if (S.started && c && !c.querySelector(".st-open")) c.insertAdjacentHTML("afterbegin", `<button type="button" class="act-btn st-open" onclick="renderCareerStats('legacy')">📊 Career stats${S.retired ? " – the finished career" : ""} ›</button>`); } catch (e) {} return r; }; }
+(function () { const s = document.createElement("style"); s.textContent = `.st-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.st-box{background:var(--surface,#151b26);border:1px solid var(--border,#2a3342);border-radius:10px;padding:7px 4px;text-align:center;min-width:0}
+.st-box b{display:block;font-size:16px}.st-box span{font-size:10.5px;color:var(--muted)}
+.st-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;border:1px solid var(--border,#2a3342);border-radius:10px}
+.st-tbl{border-collapse:separate;border-spacing:0;font-size:12px;white-space:nowrap;min-width:100%}
+.st-tbl th,.st-tbl td{padding:6px 8px;border-bottom:1px solid var(--border,#2a3342);text-align:right}
+.st-tbl th{color:var(--muted);font-weight:700;font-size:11px;text-align:right}
+.st-tbl td:nth-child(2),.st-tbl td:nth-child(3),.st-tbl td:last-child,.st-tbl th:nth-child(2),.st-tbl th:nth-child(3),.st-tbl th:last-child{text-align:left}
+.st-tbl th:first-child,.st-tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--card,#1b2230);text-align:center;box-shadow:1px 0 0 var(--border,#2a3342)}
+.st-tbl td:nth-child(2){max-width:130px;overflow:hidden;text-overflow:ellipsis}.st-tbl i{color:var(--muted);font-style:normal}
+.st-note,.st-sub{font-size:11px;color:var(--muted);margin-top:4px}
+.st-chart{width:100%;height:auto;display:block}.st-chart text{font-size:10px;fill:#8b95a5}
+.st-open{text-align:center!important;font-weight:700}`; document.head.appendChild(s); })();
 /* Football Life — real club crests.
  * Self-contained additive module. Insert as an inline script at the end of the document body,
  * or append as a parts file after the other parts.
