@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="shortcut icon" href="favicon.ico">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0e1116">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -8043,6 +8043,7 @@ if (typeof lyMore === "function") { const _lyMoreHF = lyMore; lyMore = function 
 // The last-seen version lives in its own localStorage key, never inside the career saves. A fresh install (no saves) just stores the
 // newest version and is never shown it. Players with saves see it once, after boot has settled (no modal, overlay, video or busy action).
 const WHATS_NEW = [
+  { v: "2026.11.30b", date: "30 Nov 2026", items: ["📱 The classic app icon is back."] },
   { v: "2026.11.30", date: "29 Nov 2026", items: ["🏟️ <b>Club life</b>: a dressing room of teammates who become friends or rivals, a race for the vice-captaincy and the captain's armband, managers who get sacked (and new ones to impress), and fans who sing your name when you become their favourite. Find it on the Career tab."] },
   { v: "2026.11.29d", date: "29 Nov 2026", items: [
     "⚙️ <b>Settings</b> in More: bigger text, career animations on or off, reduced motion, and a <i>Back up now</i> button. Your settings travel with an all-careers backup."
@@ -8308,7 +8309,7 @@ renderCareer = function () { _renderCareerCL.apply(this, arguments); try { if (!
 // ===== P4pwa: installable app + offline play (service worker sw.js, built with the same stamp as this page) =====
 // The worker only takes over after this page has loaded, so it never slows the start. When a new worker takes control while this
 // page is an older build, the page reloads once, only when the game is idle and right after a save, and never twice for one build.
-const FL_BUILD = "c67143f3ec90";
+const FL_BUILD = "9a617db446f9";
 (function () {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   const idle = () => { try { return !(typeof BUSY !== "undefined" && BUSY) && !document.getElementById("modal").classList.contains("show") && !document.getElementById("cm-ov"); } catch (e) { return false; } };
